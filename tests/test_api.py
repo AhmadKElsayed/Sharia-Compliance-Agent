@@ -295,10 +295,38 @@ def test_trace_store_is_bounded() -> None:
 # --- misc ----------------------------------------------------------------
 
 
-def test_root_redirects_to_docs(client) -> None:
+def _use_frontend_dist(monkeypatch, path) -> None:
+    settings = main._state["settings"].model_copy(update={"frontend_dist": str(path)})
+    monkeypatch.setitem(main._state, "settings", settings)
+
+
+def test_root_redirects_to_docs_when_ui_not_built(client, monkeypatch, tmp_path) -> None:
+    _use_frontend_dist(monkeypatch, tmp_path / "missing")
     r = client.get("/", follow_redirects=False)
     assert r.status_code in (307, 308)
     assert r.headers["location"] == "/docs"
+
+
+def test_root_serves_ui_when_built(client, monkeypatch, tmp_path) -> None:
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<!doctype html><title>UI</title>", "utf-8")
+    (tmp_path / "assets" / "app-abc123.js").write_text("console.log(1)", "utf-8")
+    (tmp_path / "secret.txt").write_text("outside assets", "utf-8")
+    _use_frontend_dist(monkeypatch, tmp_path)
+
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 200
+    assert "<title>UI</title>" in r.text
+    assert r.headers["cache-control"] == "no-cache"
+
+    asset = client.get("/assets/app-abc123.js")
+    assert asset.status_code == 200
+    assert "immutable" in asset.headers["cache-control"]
+
+    assert client.get("/assets/nope.js").status_code == 404
+    assert client.get("/assets/..%2Fsecret.txt").status_code == 404
+    # The API is untouched by the UI being present.
+    assert client.get("/openapi.json").status_code == 200
 
 
 def test_openapi_schema_is_served(client) -> None:

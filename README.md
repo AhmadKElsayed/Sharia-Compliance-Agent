@@ -234,6 +234,25 @@ uvicorn app.main:app --reload
 
 Open <http://localhost:8000/docs> for the interactive OpenAPI UI.
 
+### Web UI
+
+A React front end (Vite + TypeScript + Tailwind, English and Arabic with RTL)
+lives in [`frontend/`](frontend/). It is built for the reviewer, not the
+operator: describe a proposal, get the verdict, the cited clauses, open
+questions and recommended actions, then copy or print the result for filing.
+
+```bash
+cd frontend
+npm ci
+npm run dev        # http://localhost:5173, proxies the API to :8000
+npm run build      # emits frontend/dist
+npm test           # unit tests (vitest); npm run lint for eslint
+```
+
+Once `frontend/dist` exists, FastAPI serves the UI at `/` from the same origin,
+so no CORS and no second service. Without a build, `/` redirects to `/docs`
+exactly as before. History is kept only in the reviewer's own browser.
+
 > **Runtime vs. ingest dependencies.** `requirements.txt` is what the deployed
 > service needs. `requirements-ingest.txt` adds PyMuPDF and ReportLab, used only
 > by the offline extractor — PyMuPDF is AGPL and never enters the runtime image.
@@ -248,6 +267,7 @@ Open <http://localhost:8000/docs> for the interactive OpenAPI UI.
 | `GET` | `/health` | Liveness and readiness |
 | `GET` | `/corpus` | What is indexed — counts and identifiers, no clause text |
 | `GET` | `/traces/{trace_id}` | Replay an assessment for audit |
+| `GET` | `/` | Web UI (when `frontend/dist` is built), else redirects to `/docs` |
 | `GET` | `/docs` | OpenAPI UI |
 
 Every response carries an `X-Trace-Id` header. Supply your own to correlate with
@@ -653,7 +673,7 @@ an image to maintain for no benefit.
 
 | Setting | Value |
 |---|---|
-| Build command | `pip install -r requirements.txt` |
+| Build command | `pip install -r requirements.txt && cd frontend && npm ci && npm run build` |
 | Start command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
 | `PYTHON_VERSION` | `3.11.9` |
 | Secrets | `OPENROUTER_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY` as dashboard env vars |
@@ -771,6 +791,7 @@ app/
     trace.py           Trace-ID contextvar and middleware
     logging_setup.py   JSON-lines logging
     traces.py          Bounded trace store for replay
+frontend/              React UI (Vite + TS + Tailwind), served by FastAPI at /
 corpus/
   pdf/                 Where you place the licensed AAOIFI PDFs (git-ignored)
   demo/                Synthesised corpus, so a clone runs without them

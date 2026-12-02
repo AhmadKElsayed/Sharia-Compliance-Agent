@@ -19,10 +19,11 @@ from __future__ import annotations
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from app.agent.graph import build_graph, initial_state
 from app.agent.llm import LLMClient, LLMError
@@ -152,9 +153,39 @@ async def unhandled_exception_handler(request: Request, exc: Exception):  # noqa
     )
 
 
+def _frontend_dist() -> Path | None:
+    """The built UI directory, or None when the UI has not been built."""
+    settings: Settings = _state.get("settings") or get_settings()
+    dist = settings.frontend_dist_path
+    return dist if (dist / "index.html").is_file() else None
+
+
 @app.get("/", include_in_schema=False)
-async def root() -> RedirectResponse:
-    return RedirectResponse(url="/docs")
+async def root() -> Response:
+    """Serve the web UI when it is built; otherwise fall back to the API docs.
+
+    Checked per request rather than at import, so an API-only deployment and the
+    offline test suite behave exactly as they did before the UI existed.
+    """
+    dist = _frontend_dist()
+    if dist is None:
+        return RedirectResponse(url="/docs")
+    return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/assets/{asset_path:path}", include_in_schema=False)
+async def ui_asset(asset_path: str) -> Response:
+    """Hashed UI bundles. Filenames change on every build, so cache forever."""
+    dist = _frontend_dist()
+    if dist is None:
+        return _error("not_found", "No such asset.", status.HTTP_404_NOT_FOUND)
+    root_dir = (dist / "assets").resolve()
+    target = (root_dir / asset_path).resolve()
+    if not target.is_relative_to(root_dir) or not target.is_file():
+        return _error("not_found", "No such asset.", status.HTTP_404_NOT_FOUND)
+    return FileResponse(
+        target, headers={"Cache-Control": "public, max-age=31536000, immutable"}
+    )
 
 
 @app.get(

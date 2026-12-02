@@ -1,0 +1,162 @@
+{
+  "app": {
+    "name": "Sharia Compliance Assistant",
+    "tagline": "Grounded in the AAOIFI Shari'ah Standards"
+  },
+  "nav": {
+    "history": "History",
+    "about": "About",
+    "language": "العربية",
+    "languageLabel": "Switch to Arabic",
+    "themeLight": "Switch to light theme",
+    "themeDark": "Switch to dark theme"
+  },
+  "hero": {
+    "eyebrow": "Decision support for compliance reviewers",
+    "title": "Assess a financial product against the AAOIFI Shari'ah Standards",
+    "subtitle": "Describe a proposed product or transaction in plain English. You get a structured verdict, the exact clauses behind it, and everything that still needs a reviewer's judgement."
+  },
+  "composer": {
+    "label": "Describe the product or transaction",
+    "placeholder": "e.g. We plan to offer a Murabaha car financing product. If the customer pays late, we charge 2% per month and keep it as income…",
+    "submit": "Assess compliance",
+    "submitting": "Assessing…",
+    "shortcut": "Ctrl + Enter to submit",
+    "tooShort": "Please write at least {{min}} characters.",
+    "tooLong": "Please keep the description under {{max}} characters.",
+    "englishNote": "The standards are indexed in English, so English descriptions give the most reliable results."
+  },
+  "examples": {
+    "title": "Try an example",
+    "murabahaPenalty": "Late-payment penalty on Murabaha",
+    "savingsReturn": "Savings account with a guaranteed return",
+    "ijarahMaintenance": "Ijarah where the lessee pays major maintenance",
+    "murabahaOwnership": "Selling before the bank owns the asset",
+    "mudarabahLoss": "Mudarabah where the manager guarantees capital",
+    "salamWheat": "Salam purchase of wheat, price paid upfront"
+  },
+  "how": {
+    "title": "How it works",
+    "step1Title": "Describe",
+    "step1Body": "Write the proposal as you would to a colleague. Include the key terms: who owns what, when payment happens, what is guaranteed.",
+    "step2Title": "Grounded analysis",
+    "step2Body": "The assistant searches 1,973 clauses of the published AAOIFI standards and cites only the clauses it actually retrieved.",
+    "step3Title": "Reviewer decides",
+    "step3Body": "You receive findings, open questions and recommended actions, ready for a qualified Sharia reviewer to confirm."
+  },
+  "progress": {
+    "title": "Assessing your proposal",
+    "elapsed": "{{seconds}}s elapsed",
+    "typical": "This usually takes 10–25 seconds.",
+    "coldStart": "The service is waking up after being idle. The first request can take up to a minute; later ones are much faster.",
+    "cancel": "Cancel",
+    "step": {
+      "parse": "Understanding the proposal",
+      "retrieve": "Searching the AAOIFI standards",
+      "assess": "Analysing against the retrieved clauses",
+      "verify": "Verifying every citation"
+    }
+  },
+  "query": {
+    "label": "Your proposal",
+    "edit": "Edit",
+    "new": "New assessment"
+  },
+  "verdict": {
+    "COMPLIANT": "Compliant",
+    "NON_COMPLIANT": "Non-compliant",
+    "NEEDS_REVIEW": "Needs review",
+    "IRRELEVANT": "Not assessed",
+    "meaning": {
+      "COMPLIANT": "Every identified issue is supported by a clause permitting the structure.",
+      "NON_COMPLIANT": "A prohibition applies, backed by a verified citation.",
+      "NEEDS_REVIEW": "A qualified reviewer must settle this: conditional, unresolved, or beyond the indexed standards.",
+      "IRRELEVANT": "This message was not a compliance question, so nothing was assessed."
+    },
+    "label": "Assessment",
+    "confidence": "Confidence",
+    "confidenceHint": "A coarse measure of support for the verdict, not a probability."
+  },
+  "severity": {
+    "PROHIBITED": "Prohibited",
+    "CONDITIONAL": "Conditional",
+    "UNRESOLVED": "Unresolved",
+    "PERMISSIBLE": "Permissible"
+  },
+  "result": {
+    "summary": "Summary",
+    "findings": "Findings",
+    "findingsCount_one": "{{count}} finding",
+    "findingsCount_other": "{{count}} findings",
+    "noFindings": "No specific findings were reported.",
+    "openQuestions": "Open questions",
+    "openQuestionsHint": "Information the proposal does not state. These do not affect the verdict but should be answered before approval.",
+    "actions": "Recommended actions",
+    "citations": "Supporting clauses",
+    "noCitations": "No verified clause supports this finding.",
+    "rejected_one": "{{count}} citation was removed because it could not be verified against the retrieved standards text.",
+    "rejected_other": "{{count}} citations were removed because they could not be verified against the retrieved standards text.",
+    "disclaimerTitle": "Decision support, not a ruling",
+    "reference": "Reference ID",
+    "referenceHint": "Quote this ID to audit or report this assessment.",
+    "model": "Model",
+    "duration": "Time taken",
+    "seconds": "{{value}}s",
+    "assessedOn": "Assessed",
+    "copy": "Copy report",
+    "copied": "Copied",
+    "print": "Print / PDF",
+    "copyId": "Copy reference ID"
+  },
+  "notAssessed": {
+    "title": "That doesn't look like a compliance question",
+    "body": "Describe a financial product, contract or transaction, and the assistant will assess it against the AAOIFI standards. Here are some examples to start from."
+  },
+  "errors": {
+    "title": "The assessment could not be completed",
+    "retry": "Try again",
+    "back": "Edit proposal",
+    "network": "The service could not be reached. Check your connection and try again.",
+    "timeout": "The assessment took longer than expected. The service may be under load; please try again.",
+    "validation": "The description was rejected. Make sure it is between 3 and 4,000 characters.",
+    "upstream_llm_error": "The language model is temporarily unavailable. Please retry in a moment.",
+    "not_ready": "The service is starting up or not fully configured. Please try again shortly.",
+    "assessment_failed": "Something went wrong while assessing this proposal. Please try again, and quote the reference ID if it keeps happening.",
+    "internal_error": "An unexpected error occurred. Please try again, and quote the reference ID if it keeps happening.",
+    "bad_response": "The server returned an unreadable response. Please try again.",
+    "default": "Something went wrong. Please try again."
+  },
+  "history": {
+    "title": "Recent assessments",
+    "description": "Saved in this browser only. Nothing is shared with other users.",
+    "empty": "No assessments yet. Your recent results will appear here.",
+    "clear": "Clear history",
+    "remove": "Remove",
+    "close": "Close"
+  },
+  "about": {
+    "title": "About this assistant",
+    "intro": "The Sharia Compliance Assistant helps internal compliance teams make a first assessment of whether a proposed financial product or transaction is consistent with the AAOIFI Shari'ah Standards.",
+    "sourceTitle": "Source",
+    "source": "The knowledge base is the published AAOIFI Shari'ah Standards (English edition): 54 standards and 1,973 normative clauses. Every citation is a real clause number you can look up in the book.",
+    "verdictsTitle": "What the verdicts mean",
+    "howTitle": "How the verdict is reached",
+    "how": "The language model identifies issues and cites clauses; it never chooses the verdict. A fixed set of rules turns the findings into a verdict, and any citation that does not match the retrieved text is removed before that happens. When in doubt, the assistant answers Needs review.",
+    "limitsTitle": "Limitations",
+    "limit1": "Decision support only. It is not a Sharia ruling and does not replace Sharia Supervisory Board approval.",
+    "limit2": "The assistant reasons from the English translation; the Arabic text is authoritative.",
+    "limit3": "Identical questions can occasionally receive different verdicts on borderline cases.",
+    "limit4": "Appendices containing the juristic reasoning are not indexed.",
+    "close": "Close"
+  },
+  "status": {
+    "checking": "Checking service…",
+    "online": "Service online",
+    "waking": "Service waking up…",
+    "degraded": "Service degraded",
+    "offline": "Service unreachable"
+  },
+  "footer": {
+    "disclaimer": "Decision support only — not a Sharia ruling. Review by a qualified Sharia reviewer is required."
+  }
+}

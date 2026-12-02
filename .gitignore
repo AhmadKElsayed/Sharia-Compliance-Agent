@@ -31,3 +31,7 @@ DOCUMENTATION.md
 # See README "Corpus" for where to put them.
 corpus/pdf/*.pdf
 
+
+# Web UI
+frontend/node_modules/
+frontend/dist/

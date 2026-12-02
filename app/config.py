@@ -8,9 +8,12 @@ module-level object so tests can override the cache.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
@@ -63,6 +66,13 @@ class Settings(BaseSettings):
     log_prompts: bool = True
     log_file: str = "logs/app.jsonl"
 
+    # --- Web UI ------------------------------------------------------------
+    frontend_dist: str = Field(
+        default="frontend/dist",
+        description="Built React UI. Relative paths resolve against the project "
+        "root. When absent, '/' redirects to the OpenAPI docs instead.",
+    )
+
     @field_validator("llm_reasoning_effort")
     @classmethod
     def _validate_effort(cls, value: str) -> str:
@@ -101,6 +111,12 @@ class Settings(BaseSettings):
             if model and model not in chain:
                 chain.append(model)
         return chain
+
+    @property
+    def frontend_dist_path(self) -> Path:
+        """Absolute path of the built UI, independent of the working directory."""
+        path = Path(self.frontend_dist)
+        return path if path.is_absolute() else PROJECT_ROOT / path
 
     def missing_required(self) -> list[str]:
         """Names of required settings that are absent.

@@ -1,0 +1,183 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Deep emerald for the brand, cool slate neutrals, a restrained
+ * gold accent, and four verdict colours that read the same way in both themes.
+ */
+:root {
+  --background: oklch(0.985 0.004 165);
+  --foreground: oklch(0.22 0.02 235);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.962 0.006 165);
+  --muted-foreground: oklch(0.49 0.02 235);
+  --primary: oklch(0.43 0.085 168);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.95 0.012 168);
+  --secondary-foreground: oklch(0.3 0.05 168);
+  --accent: oklch(0.8 0.12 85);
+  --border: oklch(0.905 0.008 165);
+  --input: oklch(0.88 0.01 165);
+  --ring: oklch(0.55 0.09 168);
+
+  --compliant: oklch(0.52 0.12 152);
+  --noncompliant: oklch(0.53 0.19 27);
+  --review: oklch(0.62 0.14 65);
+  --neutral: oklch(0.55 0.02 245);
+
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: oklch(0.165 0.014 215);
+  --foreground: oklch(0.94 0.008 200);
+  --card: oklch(0.205 0.016 215);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.245 0.016 215);
+  --muted-foreground: oklch(0.7 0.015 215);
+  --primary: oklch(0.72 0.11 168);
+  --primary-foreground: oklch(0.17 0.02 200);
+  --secondary: oklch(0.27 0.03 175);
+  --secondary-foreground: oklch(0.88 0.04 168);
+  --accent: oklch(0.8 0.12 85);
+  --border: oklch(0.3 0.016 215);
+  --input: oklch(0.34 0.016 215);
+  --ring: oklch(0.72 0.11 168);
+
+  --compliant: oklch(0.74 0.14 152);
+  --noncompliant: oklch(0.72 0.16 25);
+  --review: oklch(0.8 0.13 75);
+  --neutral: oklch(0.72 0.02 245);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-compliant: var(--compliant);
+  --color-noncompliant: var(--noncompliant);
+  --color-review: var(--review);
+  --color-neutral: var(--neutral);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: "Inter Variable", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: "IBM Plex Sans Arabic", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    min-height: 100dvh;
+  }
+  :lang(ar) body {
+    font-family: var(--font-arabic);
+  }
+  /* English model output keeps the Latin face even inside the Arabic UI. */
+  :lang(ar) [lang="en"] {
+    font-family: var(--font-sans);
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+}
+
+/* A faint geometric lattice behind the hero; decorative only. */
+.lattice {
+  background-image:
+    radial-gradient(circle at 1px 1px, color-mix(in oklch, var(--primary) 14%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, black, transparent 85%);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes sheet-in-end {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+@keyframes sheet-in-start {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.anim-fade { animation: fade-in 160ms ease-out; }
+.anim-rise { animation: rise-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-dialog { animation: dialog-in 180ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.anim-sheet { animation: sheet-in-end 240ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+[dir="rtl"] .anim-sheet { animation-name: sheet-in-start; }
+.shimmer {
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--primary) 25%, transparent), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* Print: the verdict alone, suitable for filing as a PDF. */
+@media print {
+  :root, .dark {
+    --background: #fff;
+    --foreground: #111;
+    --card: #fff;
+    --muted: #f4f4f4;
+    --muted-foreground: #444;
+    --border: #ccc;
+    --compliant: #1d7a46;
+    --noncompliant: #b3261e;
+    --review: #9a6200;
+    --neutral: #555;
+  }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  body { font-size: 11pt; }
+  .print-avoid-break { break-inside: avoid; }
+  .shadow-sm, .shadow, .shadow-lg { box-shadow: none !important; }
+}
+.print-only { display: none; }
