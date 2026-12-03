@@ -1,4 +1,4 @@
-# Sharia Compliance Agent
+# Motabeq (مطابق) — Sharia Compliance Agent
 
 Technical design, production evolution, and what was left undone.
 

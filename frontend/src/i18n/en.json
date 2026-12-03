@@ -1,6 +1,7 @@
 {
   "app": {
-    "name": "Sharia Compliance Assistant",
+    "name": "Motabeq",
+    "altName": "مطابق",
     "tagline": "Grounded in the AAOIFI Shari'ah Standards"
   },
   "nav": {
@@ -10,6 +11,117 @@
     "languageLabel": "Switch to Arabic",
     "themeLight": "Switch to light theme",
     "themeDark": "Switch to dark theme"
+  },
+  "landing": {
+    "nav": {
+      "label": "Page sections",
+      "features": "Why Motabeq",
+      "how": "How it works",
+      "verdicts": "Verdicts",
+      "limits": "Limitations",
+      "open": "Open Motabeq"
+    },
+    "hero": {
+      "eyebrow": "Shari'ah compliance, grounded in AAOIFI",
+      "title": "Know where a product stands before it reaches the Sharia board",
+      "subtitle": "Motabeq assesses proposed financial products and transactions against the AAOIFI Shari'ah Standards, in Arabic or English. Every verdict comes with the clauses behind it and the questions a reviewer still has to answer.",
+      "primary": "Start an assessment",
+      "secondary": "See how it works",
+      "note": "Motabeq (مطابق) is Arabic for \"conforming\". No sign-in required."
+    },
+    "preview": {
+      "label": "Example assessment",
+      "query": "Murabaha car financing with a 2% monthly late fee, kept by the bank as income.",
+      "finding": "Late-payment charge retained as income",
+      "explanation": "After a Murabahah sale the price is a debt. Any increase charged for late payment and kept by the bank is riba; a late-payment undertaking is allowed only if the amount goes to charity.",
+      "citation1": "SS-08 · Murabahah",
+      "citation2": "SS-03 · Procrastinating debtor",
+      "verified": "Every citation checked against the standards text"
+    },
+    "stats": {
+      "label": "Motabeq in numbers",
+      "standards": {
+        "value": "58",
+        "label": "Shari'ah standards indexed"
+      },
+      "clauses": {
+        "value": "4,164",
+        "label": "normative clauses across both editions"
+      },
+      "languages": {
+        "value": "2",
+        "label": "languages, each answered from its own edition"
+      },
+      "time": {
+        "value": "10–25 s",
+        "label": "for a typical assessment"
+      }
+    },
+    "features": {
+      "eyebrow": "Why Motabeq",
+      "title": "Built for reviewers who have to show their work",
+      "subtitle": "A fast answer is easy. An answer you can defend in front of a Sharia board is not. Motabeq is built for the second kind.",
+      "cited": {
+        "title": "Cited, clause by clause",
+        "body": "Every finding points to a real AAOIFI clause you can look up in the book. Citations that do not match the retrieved text are removed before the verdict is formed."
+      },
+      "rules": {
+        "title": "Rules decide the verdict",
+        "body": "The language model identifies issues and cites clauses; it never picks the verdict. A fixed rule set does, and when in doubt the answer is Needs review."
+      },
+      "arabic": {
+        "title": "Arabic first",
+        "body": "Ask in Arabic and you are answered in Arabic, from the authoritative Arabic edition. English questions are answered from the published English translation."
+      },
+      "questions": {
+        "title": "Open questions surfaced",
+        "body": "Alongside the verdict you get what the proposal leaves unstated, and the actions a reviewer should take before approval."
+      },
+      "audit": {
+        "title": "Auditable by design",
+        "body": "Each assessment carries a reference ID tied to its trace: what was retrieved, what was cited, and which rule decided the verdict."
+      },
+      "private": {
+        "title": "Private by default",
+        "body": "No accounts, no sign-in. Your recent assessments are kept in your browser and are never shared with other users."
+      }
+    },
+    "how": {
+      "eyebrow": "How it works",
+      "title": "From proposal to a reviewable verdict in three steps",
+      "subtitle": "A typical assessment takes under half a minute.",
+      "describe": {
+        "title": "Describe",
+        "body": "Write the proposal as you would explain it to a colleague: who owns what, when payment happens, what is guaranteed."
+      },
+      "analyse": {
+        "title": "Retrieve and analyse",
+        "body": "Motabeq searches the standards in your language, ranks the most relevant clauses, and analyses the proposal against them."
+      },
+      "decide": {
+        "title": "Verify and decide",
+        "body": "Citations are checked against the retrieved text, rules turn the findings into a verdict, and a qualified reviewer makes the final call."
+      }
+    },
+    "verdicts": {
+      "eyebrow": "Verdicts",
+      "title": "Three verdicts, each with a precise meaning",
+      "subtitle": "The verdict follows from the findings by fixed rules, so the same findings always lead to the same answer."
+    },
+    "limits": {
+      "title": "Decision support, not a ruling",
+      "body": "Motabeq gives compliance teams a fast, well-sourced first assessment. It does not issue fatwas, and it does not replace approval by your Sharia Supervisory Board.",
+      "listTitle": "What to keep in mind"
+    },
+    "cta": {
+      "title": "Put your next proposal to the test",
+      "body": "Describe a product in Arabic or English and get a cited assessment, usually within half a minute."
+    },
+    "footer": {
+      "openApp": "Open Motabeq",
+      "apiDocs": "API reference",
+      "affiliation": "The AAOIFI Shari'ah Standards are published by AAOIFI. Motabeq is independent and is not affiliated with or endorsed by AAOIFI."
+    }
   },
   "hero": {
     "eyebrow": "Decision support for compliance reviewers",
@@ -39,7 +151,7 @@
     "step1Title": "Describe",
     "step1Body": "Write the proposal as you would to a colleague. Include the key terms: who owns what, when payment happens, what is guaranteed.",
     "step2Title": "Grounded analysis",
-    "step2Body": "The assistant searches 1,973 clauses of the published AAOIFI standards and cites only the clauses it actually retrieved.",
+    "step2Body": "Motabeq searches the clauses of the published AAOIFI standards and cites only the clauses it actually retrieved.",
     "step3Title": "Reviewer decides",
     "step3Body": "You receive findings, open questions and recommended actions, ready for a qualified Sharia reviewer to confirm."
   },
@@ -109,7 +221,7 @@
   },
   "notAssessed": {
     "title": "That doesn't look like a compliance question",
-    "body": "Describe a financial product, contract or transaction, and the assistant will assess it against the AAOIFI standards. Here are some examples to start from."
+    "body": "Describe a financial product, contract or transaction, and Motabeq will assess it against the AAOIFI standards. Here are some examples to start from."
   },
   "errors": {
     "title": "The assessment could not be completed",
@@ -134,8 +246,8 @@
     "close": "Close"
   },
   "about": {
-    "title": "About this assistant",
-    "intro": "The Sharia Compliance Assistant helps internal compliance teams make a first assessment of whether a proposed financial product or transaction is consistent with the AAOIFI Shari'ah Standards.",
+    "title": "About Motabeq",
+    "intro": "Motabeq (مطابق, Arabic for \"conforming\") helps internal compliance teams make a first assessment of whether a proposed financial product or transaction is consistent with the AAOIFI Shari'ah Standards.",
     "sourceTitle": "Source",
     "source": "The knowledge base is the published AAOIFI Shari'ah Standards in both editions: the Arabic (58 standards, 2,186 normative clauses) and the English translation (54 standards, 1,978 clauses). A question is answered from the edition in its own language, and every citation is a real clause number you can look up in that book.",
     "verdictsTitle": "What the verdicts mean",

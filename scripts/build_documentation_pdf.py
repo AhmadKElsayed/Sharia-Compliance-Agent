@@ -571,7 +571,7 @@ def decorate(canvas, doc) -> None:  # noqa: ANN001
     canvas.setFont(BODY, 7.4)
     canvas.setFillColor(MUTED)
     canvas.drawString(
-        MARGIN, MARGIN * 0.55, "Sharia Compliance Agent \u2014 Technical Design"
+        MARGIN, MARGIN * 0.55, "Motabeq \u2014 Sharia Compliance Agent \u2014 Technical Design"
     )
     canvas.drawRightString(PAGE_W - MARGIN, MARGIN * 0.55, str(doc.page))
     canvas.setStrokeColor(RULE)
@@ -604,7 +604,7 @@ def main() -> int:
         rightMargin=MARGIN,
         topMargin=MARGIN,
         bottomMargin=MARGIN,
-        title="Sharia Compliance Agent - Technical Design",
+        title="Motabeq - Sharia Compliance Agent - Technical Design",
         author="Ahmad K. Elsayed",
         subject="Technical design, production evolution and gaps",
     )

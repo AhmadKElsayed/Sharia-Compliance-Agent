@@ -1,6 +1,6 @@
-# Sharia Compliance Agent
+# Motabeq (مطابق) — Sharia Compliance Agent
 
-An AI agent that assesses whether a proposed financial product or transaction is
+**Motabeq** (*مطابق*, Arabic for "conforming") is an AI agent that assesses whether a proposed financial product or transaction is
 Sharia-compliant, returning a structured verdict — `COMPLIANT`, `NON_COMPLIANT`
 or `NEEDS_REVIEW` — grounded in cited clauses from the AAOIFI *Shari'ah
 Standards*.
@@ -245,6 +245,10 @@ lives in [`frontend/`](frontend/). It is built for the reviewer, not the
 operator: describe a proposal, get the verdict, the cited clauses, open
 questions and recommended actions, then copy or print the result for filing.
 
+The bundle holds two pages: a landing page at `/` that introduces Motabeq, and
+the assessment tool at `/app`. A plain path check in `src/lib/router.ts` picks
+between them; two pages do not justify a routing library.
+
 ```bash
 cd frontend
 npm ci
@@ -253,8 +257,8 @@ npm run build      # emits frontend/dist
 npm test           # unit tests (vitest); npm run lint for eslint
 ```
 
-Once `frontend/dist` exists, FastAPI serves the UI at `/` from the same origin,
-so no CORS and no second service. Without a build, `/` redirects to `/docs`
+Once `frontend/dist` exists, FastAPI serves the UI at `/` and `/app` from the
+same origin, so no CORS and no second service. Without a build, both redirect to `/docs`
 exactly as before. History is kept only in the reviewer's own browser.
 
 > **Runtime vs. ingest dependencies.** `requirements.txt` is what the deployed
@@ -271,7 +275,8 @@ exactly as before. History is kept only in the reviewer's own browser.
 | `GET` | `/health` | Liveness and readiness |
 | `GET` | `/corpus` | What is indexed — counts and identifiers, no clause text |
 | `GET` | `/traces/{trace_id}` | Replay an assessment for audit |
-| `GET` | `/` | Web UI (when `frontend/dist` is built), else redirects to `/docs` |
+| `GET` | `/` | Landing page (when `frontend/dist` is built), else redirects to `/docs` |
+| `GET` | `/app` | Assessment UI (when `frontend/dist` is built), else redirects to `/docs` |
 | `GET` | `/docs` | OpenAPI UI |
 
 Every response carries an `X-Trace-Id` header. Supply your own to correlate with
@@ -882,7 +887,7 @@ app/
     trace.py           Trace-ID contextvar and middleware
     logging_setup.py   JSON-lines logging
     traces.py          Bounded trace store for replay
-frontend/              React UI (Vite + TS + Tailwind), served by FastAPI at /
+frontend/              React UI (Vite + TS + Tailwind): landing page at /, tool at /app
 corpus/
   pdf/                 Where you place the licensed AAOIFI PDFs (git-ignored)
   demo/                Synthesised corpus, so a clone runs without them

@@ -126,7 +126,7 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
 
 
 app = FastAPI(
-    title="Sharia Compliance Agent",
+    title="Motabeq (مطابق) — Sharia Compliance Agent",
     version=VERSION,
     description=(
         "Assesses whether a proposed financial product or transaction is "
@@ -165,8 +165,12 @@ def _frontend_dist() -> Path | None:
 
 
 @app.get("/", include_in_schema=False)
+@app.get("/app", include_in_schema=False)
 async def root() -> Response:
     """Serve the web UI when it is built; otherwise fall back to the API docs.
+
+    ``/`` is the landing page and ``/app`` the assessment tool. Both are the
+    same single-page bundle, which picks the page from the path.
 
     Checked per request rather than at import, so an API-only deployment and the
     offline test suite behave exactly as they did before the UI existed.

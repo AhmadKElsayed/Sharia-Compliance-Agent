@@ -303,9 +303,10 @@ def _use_frontend_dist(monkeypatch, path) -> None:
 
 def test_root_redirects_to_docs_when_ui_not_built(client, monkeypatch, tmp_path) -> None:
     _use_frontend_dist(monkeypatch, tmp_path / "missing")
-    r = client.get("/", follow_redirects=False)
-    assert r.status_code in (307, 308)
-    assert r.headers["location"] == "/docs"
+    for path in ("/", "/app"):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code in (307, 308)
+        assert r.headers["location"] == "/docs"
 
 
 def test_root_serves_ui_when_built(client, monkeypatch, tmp_path) -> None:
@@ -315,10 +316,12 @@ def test_root_serves_ui_when_built(client, monkeypatch, tmp_path) -> None:
     (tmp_path / "secret.txt").write_text("outside assets", "utf-8")
     _use_frontend_dist(monkeypatch, tmp_path)
 
-    r = client.get("/", follow_redirects=False)
-    assert r.status_code == 200
-    assert "<title>UI</title>" in r.text
-    assert r.headers["cache-control"] == "no-cache"
+    # The landing page and the assessment tool are the same bundle.
+    for path in ("/", "/app"):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 200, path
+        assert "<title>UI</title>" in r.text
+        assert r.headers["cache-control"] == "no-cache"
 
     asset = client.get("/assets/app-abc123.js")
     assert asset.status_code == 200
