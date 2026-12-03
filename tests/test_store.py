@@ -372,3 +372,43 @@ def test_hits_from_pre_arabic_points_default_to_english() -> None:
     from app.rag.store import _hit
 
     assert _hit({"chunk_id": "SS-08/2/1/1"}, 0.5).lang == "en"
+
+
+class _FakeEmbeddings:
+    def __init__(self) -> None:
+        self.inputs: list[list[str]] = []
+
+    def create(self, model: str, input: list[str]):  # noqa: A002, ANN201
+        from types import SimpleNamespace
+
+        self.inputs.append(list(input))
+        return SimpleNamespace(
+            data=[SimpleNamespace(index=i, embedding=[0.0] * 4) for i in range(len(input))]
+        )
+
+
+def _embedder_with(instruction: str) -> tuple[OpenRouterEmbedder, _FakeEmbeddings]:
+    from types import SimpleNamespace
+
+    embedder = OpenRouterEmbedder(api_key="k", model="m", dim=4, query_instruction=instruction)
+    fake = _FakeEmbeddings()
+    embedder._client = SimpleNamespace(embeddings=fake)
+    return embedder, fake
+
+
+def test_query_instruction_prefixes_queries_but_not_documents() -> None:
+    embedder, fake = _embedder_with("Retrieve the governing clauses")
+    embedder.embed_documents(["a clause"])
+    embedder.embed_queries(["a question"])
+    embedder.embed_query("another question")
+    assert fake.inputs == [
+        ["a clause"],
+        ["Instruct: Retrieve the governing clauses\nQuery: a question"],
+        ["Instruct: Retrieve the governing clauses\nQuery: another question"],
+    ]
+
+
+def test_no_instruction_embeds_queries_as_is() -> None:
+    embedder, fake = _embedder_with("")
+    embedder.embed_queries(["a question"])
+    assert fake.inputs == [["a question"]]

@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app.agent import language
 from app.agent.llm import LLMClient, LLMError
 from app.agent.prompts import (
     ASSESS_SYSTEM,
@@ -73,6 +74,20 @@ class AgentDeps:
 def _record_call(state: AgentState, node: str, response: Any) -> None:
     calls = state.setdefault("llm_calls", [])
     calls.append({"node": node, **response.to_log(include_content=False)})
+
+
+def query_lang(state: AgentState) -> str:
+    """The question's language, detected once and kept in state.
+
+    The API sets ``lang`` when the caller names one. Otherwise it is detected
+    here on first use, so the eval scripts, which call the retrieval nodes
+    directly, get the same behaviour as the graph.
+    """
+    lang = language.normalise(state.get("lang"))
+    if lang is None:
+        lang = language.detect(state.get("query", ""))
+    state["lang"] = lang
+    return lang
 
 
 def _mark(state: AgentState, node: str) -> None:
@@ -167,6 +182,7 @@ def plan_retrieval(state: AgentState, deps: AgentDeps) -> AgentState:
     round_no = state.get("retrieval_round", 0) + 1
     state["retrieval_round"] = round_no
     query = state["query"]
+    lang = query_lang(state)
 
     product = (state.get("product_type") or "").strip()
 
@@ -175,14 +191,15 @@ def plan_retrieval(state: AgentState, deps: AgentDeps) -> AgentState:
         for feature in state.get("features", [])[:2]:
             sub.append(_ground(feature, product))
         for concept in state.get("concepts", [])[:2]:
-            sub.append(_ground(concept, product, template="{text} in {product}"))
+            sub.append(
+                _ground(concept, product, template=language.CONCEPT_TEMPLATE[lang])
+            )
     else:
         state["broadened"] = True
-        sub = [
-            query,
-            f"{state.get('product_type', 'financial product')} compliance assessment criteria",
-            "prohibited features in Islamic financial products",
-            "permissible alternative structures",
+        broad_product = product or language.DEFAULT_PRODUCT[lang]
+        sub = [query] + [
+            template.format(product=broad_product)
+            for template in language.BROADENED_QUERIES[lang]
         ]
 
     deduped: list[str] = []
@@ -218,7 +235,7 @@ def _embed_sub_queries(
         return []
 
     try:
-        vectors = deps.embedder.embed_documents(sub_queries)
+        vectors = deps.embedder.embed_queries(sub_queries)
         if len(vectors) == len(sub_queries):
             return list(zip(sub_queries, vectors, strict=True))
         _error(
@@ -240,8 +257,13 @@ def _embed_sub_queries(
 
 
 def retrieve(state: AgentState, deps: AgentDeps) -> AgentState:
-    """Search the store for each sub-query, then merge and rank the results."""
+    """Search the store for each sub-query, then merge and rank the results.
+
+    Only the question's own edition is searched: an Arabic question is answered
+    from the Arabic standards, an English one from the English translation.
+    """
     _mark(state, "retrieve")
+    lang = query_lang(state)
 
     best: dict[str, SearchHit] = {}
     fused: dict[str, float] = {}
@@ -252,7 +274,7 @@ def retrieve(state: AgentState, deps: AgentDeps) -> AgentState:
         if vector is None:
             continue
         try:
-            hits = deps.store.search(vector, top_k=deps.top_k)
+            hits = deps.store.search(vector, top_k=deps.top_k, lang=lang)
         except Exception as exc:  # noqa: BLE001 - one bad sub-query must not abort
             _error(state, f"retrieval failed for {sub_query!r}: {exc}")
             continue
@@ -294,6 +316,7 @@ def retrieve(state: AgentState, deps: AgentDeps) -> AgentState:
         "retrieval.result",
         extra={
             "sub_queries": state.get("sub_queries", []),
+            "lang": lang,
             "chunks": [h.to_log() for h in ranked],
             "top_score": state["top_score"],
         },

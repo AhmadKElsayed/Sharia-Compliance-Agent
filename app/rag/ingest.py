@@ -80,6 +80,7 @@ def build_embedder(settings: Settings | None = None) -> Embedder:
         base_url=s.openrouter_base_url,
         timeout=s.llm_timeout_seconds,
         max_retries=s.llm_max_retries,
+        query_instruction=s.embedding_query_instruction,
     )
 
 

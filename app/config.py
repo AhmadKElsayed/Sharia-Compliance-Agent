@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     openrouter_fallback_models: str = ""
     openrouter_embedding_model: str = "openai/text-embedding-3-large"
     embedding_dim: int = 3072
+    # Task line prefixed to queries only, for asymmetric models such as
+    # Qwen3-Embedding. Leave empty for OpenAI's models.
+    embedding_query_instruction: str = ""
     llm_timeout_seconds: float = 60.0
     llm_max_retries: int = 2
 

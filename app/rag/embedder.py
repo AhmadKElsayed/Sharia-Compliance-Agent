@@ -43,9 +43,20 @@ class Embedder(Protocol):
         """Embed a single query for search."""
         ...
 
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        """Embed a batch of queries for search."""
+        ...
+
 
 class OpenRouterEmbedder:
-    """Embedder backed by OpenRouter's ``/embeddings`` endpoint."""
+    """Embedder backed by OpenRouter's ``/embeddings`` endpoint.
+
+    Some models embed queries and documents asymmetrically. Qwen3-Embedding
+    expects each query, and only queries, prefixed with a one-line task
+    description (``Instruct: <task>\nQuery: <text>``). ``query_instruction``
+    switches that on. Empty, queries and documents are embedded alike, which is
+    what OpenAI's models expect.
+    """
 
     def __init__(
         self,
@@ -55,11 +66,13 @@ class OpenRouterEmbedder:
         base_url: str = "https://openrouter.ai/api/v1",
         timeout: float = 60.0,
         max_retries: int = 2,
+        query_instruction: str = "",
     ) -> None:
         if not api_key:
             raise ValueError("OPENROUTER_API_KEY is required to embed text")
         self._model = model
         self._dim = dim
+        self._query_instruction = query_instruction.strip()
         self._client = OpenAI(
             api_key=api_key,
             base_url=base_url,
@@ -102,8 +115,16 @@ class OpenRouterEmbedder:
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return self._embed(texts)
 
+    def _as_query(self, text: str) -> str:
+        if not self._query_instruction:
+            return text
+        return f"Instruct: {self._query_instruction}\nQuery: {text}"
+
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        return self._embed([self._as_query(t) for t in texts])
+
     def embed_query(self, text: str) -> list[float]:
-        return self._embed([text])[0]
+        return self.embed_queries([text])[0]
 
 
 class HashingEmbedder:
@@ -141,3 +162,6 @@ class HashingEmbedder:
 
     def embed_query(self, text: str) -> list[float]:
         return self._vector(text)
+
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        return [self._vector(t) for t in texts]
