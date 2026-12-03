@@ -398,4 +398,14 @@ OUT_OF_SCOPE: list[str] = [
     "What is the capital of France?",
     "How do I reset my online banking password?",
     "What is the weather forecast for Dubai tomorrow?",
+    # Finance questions the Shari'ah standards do not address: the case the
+    # coverage threshold exists for, and the harder one to separate.
+    "How do I calculate VAT on the fees our bank charges?",
+    "What capital adequacy ratio does Basel III require for a commercial bank?",
+    "How should we design the mobile app onboarding flow for new customers?",
+    "What are the best practices for anti-money-laundering transaction monitoring?",
+    "How many branches should a bank open in a city of two million people?",
+    "What is the corporate income tax rate for banks in Saudi Arabia?",
+    "How do I set up a direct debit with my employer's payroll provider?",
+    "Which credit scoring model predicts default best for small businesses?",
 ]

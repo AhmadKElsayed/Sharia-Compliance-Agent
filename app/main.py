@@ -89,6 +89,7 @@ def build_dependencies(settings: Settings) -> AgentDeps:
         store=build_store(settings),
         top_k=settings.retrieval_top_k,
         score_threshold=settings.retrieval_score_threshold,
+        score_thresholds=settings.score_thresholds(),
         max_tokens=settings.llm_max_tokens,
     )
 

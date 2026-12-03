@@ -114,6 +114,7 @@ def evaluate(
         plan_retrieval(state, deps)
         retrieve(state, deps)
         oos_scores.append(state.get("top_score", 0.0))
+    threshold = deps.threshold_for(lang)
 
     n = len(cases)
     results = {
@@ -124,6 +125,9 @@ def evaluate(
         "precision": sum(precisions) / n,
         "latency_s": sum(latencies) / n,
         "oos_max_score": max(oos_scores) if oos_scores else 0.0,
+        "oos_passed": sum(score >= threshold for score in oos_scores),
+        "oos_count": len(oos_scores),
+        "threshold": threshold,
     }
     for kind, (found, total) in by_kind.items():
         results[f"recall_{kind}"] = found / total if total else 0.0
@@ -162,6 +166,7 @@ def main() -> int:
         store=build_store(settings),
         top_k=top_k,
         score_threshold=settings.retrieval_score_threshold,
+        score_thresholds=settings.score_thresholds(),
         reranker=_build_reranker(settings) if rerank else None,
     )
 
@@ -185,7 +190,9 @@ def main() -> int:
     print(f"  precision         : {results['precision']:.3f}")
     print(f"  latency/query     : {results['latency_s']:.2f}s")
     print(f"  out-of-scope max  : {results['oos_max_score']:.3f} "
-          f"(threshold {settings.retrieval_score_threshold})")
+          f"(threshold {results['threshold']}, {args.lang})")
+    print(f"  out-of-scope over : {results['oos_passed']}/{results['oos_count']} "
+          "(would pass the coverage check)")
 
     print("\n  recall by kind:")
     for kind in (COVERAGE, NEAR_MISS, ADVERSARIAL):

@@ -59,16 +59,24 @@ class AgentDeps:
         max_tokens: int = 12000,
         reranker: "Reranker | None" = None,
         rerank_candidates: int = 24,
+        score_thresholds: dict[str, float] | None = None,
     ) -> None:
         self.llm = llm
         self.embedder = embedder
         self.store = store
         self.top_k = top_k
         self.score_threshold = score_threshold
+        # Per-language overrides. Similarity scores are not on the same scale in
+        # every language, so one cut-off cannot serve both editions.
+        self.score_thresholds = dict(score_thresholds or {})
         self.max_tokens = max_tokens
         # Optional; retrieval degrades to fused vector ordering without it.
         self.reranker = reranker
         self.rerank_candidates = rerank_candidates
+
+    def threshold_for(self, lang: str) -> float:
+        """The coverage threshold for a question in ``lang``."""
+        return self.score_thresholds.get(lang, self.score_threshold)
 
 
 def _record_call(state: AgentState, node: str, response: Any) -> None:
@@ -358,7 +366,7 @@ def should_broaden(state: AgentState, deps: AgentDeps) -> str:
     if state.get("in_scope") is False:
         return "decide_verdict"
 
-    weak = state.get("top_score", 0.0) < deps.score_threshold
+    weak = state.get("top_score", 0.0) < deps.threshold_for(query_lang(state))
     if weak and state.get("retrieval_round", 1) < MAX_RETRIEVAL_ROUNDS:
         return "plan_retrieval"
     return "assess"
@@ -495,7 +503,7 @@ def decide_verdict(state: AgentState, deps: AgentDeps) -> AgentState:
         state.get("top_score", 0.0),
         out_of_scope=state.get("in_scope") is False,
         greeting=state.get("intent") == INTENT_GREETING,
-        coverage_threshold=deps.score_threshold,
+        coverage_threshold=deps.threshold_for(query_lang(state)),
         lang=query_lang(state),
     )
     state["decision"] = decision

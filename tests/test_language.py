@@ -226,3 +226,45 @@ def test_arabic_verdict_cases_mirror_english_cases() -> None:
         en = english[en_query]
         assert (ar.accept, ar.stratum, ar.must_cite) == (en.accept, en.stratum, en.must_cite)
         assert language.detect(ar.query) == "ar", ar.query
+
+
+# --- the coverage threshold follows the question's language -------------------
+
+
+def test_each_language_uses_its_own_coverage_threshold() -> None:
+    from app.agent.nodes import decide_verdict, should_broaden
+
+    deps = AgentDeps(
+        llm=None, embedder=None, store=None,
+        score_threshold=0.56, score_thresholds={"en": 0.56, "ar": 0.44},
+    )
+    # 0.50 is weak for an English question and adequate for an Arabic one.
+    for lang, expected_route, expected_rule in (
+        ("en", "plan_retrieval", "insufficient_corpus_coverage"),
+        ("ar", "assess", "no_findings"),
+    ):
+        state = {"query": "q", "lang": lang, "top_score": 0.50, "retrieval_round": 1,
+                 "findings": [], "node_path": []}
+        assert should_broaden(state, deps) == expected_route, lang
+        decide_verdict(state, deps)
+        assert state["decision"].rule == expected_rule, lang
+
+
+def test_unlisted_language_falls_back_to_the_default_threshold() -> None:
+    deps = AgentDeps(llm=None, embedder=None, store=None, score_threshold=0.5,
+                     score_thresholds={"ar": 0.4})
+    assert deps.threshold_for("en") == 0.5
+    assert deps.threshold_for("ar") == 0.4
+
+
+def test_settings_expose_a_threshold_per_language() -> None:
+    from app.config import Settings
+
+    s = Settings(retrieval_score_threshold=0.6, retrieval_score_threshold_ar=0.45)
+    assert s.score_thresholds() == {"en": 0.6, "ar": 0.45}
+
+
+def test_out_of_scope_sets_match_across_languages() -> None:
+    from evals.golden_set import OUT_OF_SCOPE
+
+    assert len(OUT_OF_SCOPE_AR) == len(OUT_OF_SCOPE)
