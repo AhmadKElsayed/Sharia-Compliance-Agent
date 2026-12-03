@@ -18,11 +18,13 @@ from app.rag.store import QdrantStore, VectorStore
 CORPUS_DIR = Path(__file__).resolve().parents[2] / "corpus" / "pdf"
 
 AAOIFI_PDF = CORPUS_DIR / "Shariaa-Standards-ENG.pdf"
+AAOIFI_PDF_AR = CORPUS_DIR / "Shariaah-Standards-ARB.pdf"
 DEMO_DIR = Path(__file__).resolve().parents[2] / "corpus" / "demo"
 
+LANGS = ("en", "ar", "all")
 
-def load_chunks(corpus_dir: Path = CORPUS_DIR) -> tuple[list[Chunk], str, int]:
-    """Load corpus chunks, returning them with the source name and doc count."""
+
+def _load_english(corpus_dir: Path) -> tuple[list[Chunk], str, int]:
     aaoifi = corpus_dir / AAOIFI_PDF.name
     if aaoifi.exists():
         from app.rag.aaoifi import extract_chunks
@@ -30,8 +32,42 @@ def load_chunks(corpus_dir: Path = CORPUS_DIR) -> tuple[list[Chunk], str, int]:
         chunks = extract_chunks(aaoifi)
         return chunks, "AAOIFI Shari'ah Standards (EN)", len({c.doc_id for c in chunks})
 
-    documents = load_pdf_corpus(DEMO_DIR)
+    # No AAOIFI volume: fall back to the synthetic demo manuals, read from the
+    # given directory when it holds PDFs, otherwise from corpus/demo.
+    demo_dir = corpus_dir if any(corpus_dir.glob("*.pdf")) else DEMO_DIR
+    documents = load_pdf_corpus(demo_dir)
     return chunk_documents(documents), "demo corpus", len(documents)
+
+
+def _load_arabic(corpus_dir: Path) -> tuple[list[Chunk], str, int]:
+    aaoifi = corpus_dir / AAOIFI_PDF_AR.name
+    if not aaoifi.exists():
+        raise FileNotFoundError(
+            f"Arabic edition not found at {aaoifi}; there is no Arabic demo corpus"
+        )
+    from app.rag.aaoifi_ar import extract_chunks_ar
+
+    chunks = extract_chunks_ar(aaoifi)
+    return chunks, "AAOIFI Shari'ah Standards (AR)", len({c.doc_id for c in chunks})
+
+
+def load_chunks(
+    corpus_dir: Path = CORPUS_DIR, lang: str = "en"
+) -> tuple[list[Chunk], str, int]:
+    """Load corpus chunks, returning them with the source name and doc count.
+
+    ``lang`` selects the edition: ``en``, ``ar``, or ``all`` for both. Both
+    editions go into one collection, told apart by each point's ``lang``.
+    """
+    if lang not in LANGS:
+        raise ValueError(f"lang must be one of {LANGS}, not {lang!r}")
+    if lang == "en":
+        return _load_english(corpus_dir)
+    if lang == "ar":
+        return _load_arabic(corpus_dir)
+    en, en_source, en_docs = _load_english(corpus_dir)
+    ar, ar_source, ar_docs = _load_arabic(corpus_dir)
+    return en + ar, f"{en_source} + {ar_source}", en_docs + ar_docs
 
 
 def build_embedder(settings: Settings | None = None) -> Embedder:
@@ -86,13 +122,14 @@ def ingest(
     embedder: Embedder,
     corpus_dir: Path = CORPUS_DIR,
     recreate: bool = False,
+    lang: str = "en",
 ) -> IngestReport:
     """Chunk the corpus, embed it, and write it to the store.
 
     Idempotent: point IDs derive from chunk IDs, so re-running replaces in place
     rather than duplicating.
     """
-    chunks, source, doc_count = load_chunks(corpus_dir)
+    chunks, source, doc_count = load_chunks(corpus_dir, lang)
     if not chunks:
         raise RuntimeError(f"no chunks produced from {corpus_dir}")
 

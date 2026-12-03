@@ -60,6 +60,8 @@ class Chunk:
     breadcrumb: str = ""
     lang: str = "en"
     citation_override: str = ""
+    standard_no: int | None = None
+    page: int | None = None
 
     @property
     def section_label(self) -> str:
@@ -84,8 +86,13 @@ class Chunk:
         Qdrant point IDs must be an unsigned integer or a UUID, and deriving one
         from ``chunk_id`` makes ingestion idempotent: re-running upserts in place
         rather than accumulating duplicates.
+
+        Both AAOIFI editions share clause ids (``SS-08/2/1/1``), so the language
+        is folded into the key. English keeps the bare id, which leaves every
+        point ingested before the Arabic edition existed where it was.
         """
-        return str(uuid.uuid5(CHUNK_NAMESPACE, self.chunk_id))
+        key = self.chunk_id if self.lang == "en" else f"{self.chunk_id}@{self.lang}"
+        return str(uuid.uuid5(CHUNK_NAMESPACE, key))
 
     def embedding_text(self) -> str:
         """Text sent to the embedding model.
