@@ -11,6 +11,8 @@ Usage:
     python scripts/eval_verdict.py --repeat 3          # also measure stability
     python scripts/eval_verdict.py --workers 8         # more concurrency
     python scripts/eval_verdict.py --json out.json     # machine-readable result
+    python scripts/eval_verdict.py --lang ar           # the Arabic cases, Arabic edition
+    python scripts/eval_verdict.py --collection aaoifi_ss_qwen3
 
 The headline number is the **false-COMPLIANT rate**: the fraction of prohibited
 or adversarial cases the system approved. It is reported separately from
@@ -46,6 +48,9 @@ from evals.verdict_set import (  # noqa: E402
     VERDICT_SET,
     VerdictCase,
 )
+from evals.verdict_set_ar import VERDICT_SET_AR  # noqa: E402
+
+SETS: dict[str, list[VerdictCase]] = {"en": VERDICT_SET, "ar": VERDICT_SET_AR}
 
 
 @dataclass
@@ -145,13 +150,13 @@ class Outcome:
         return len(self.scorecard())
 
 
-def run_case(case: VerdictCase, graph, repeat: int) -> Outcome:
+def run_case(case: VerdictCase, graph, repeat: int, lang: str = "en") -> Outcome:
     outcome = Outcome(case=case)
     for attempt in range(repeat):
         trace_id = f"eval-{abs(hash(case.query)) % 10**8}-{attempt}"
         started = time.perf_counter()
         try:
-            state = graph.invoke(initial_state(case.query, trace_id))
+            state = graph.invoke(initial_state(case.query, trace_id, lang))
         except Exception as exc:  # noqa: BLE001
             outcome.errors.append(f"{type(exc).__name__}: {exc}")
             continue
@@ -169,8 +174,16 @@ def run_case(case: VerdictCase, graph, repeat: int) -> Outcome:
     return outcome
 
 
-def evaluate(cases: list[VerdictCase], repeat: int, workers: int) -> list[Outcome]:
+def evaluate(
+    cases: list[VerdictCase],
+    repeat: int,
+    workers: int,
+    lang: str = "en",
+    collection: str | None = None,
+) -> list[Outcome]:
     settings = get_settings()
+    if collection:
+        settings = settings.model_copy(update={"qdrant_collection": collection})
     missing = settings.missing_required()
     if missing:
         raise SystemExit(f"configuration incomplete: {', '.join(missing)}")
@@ -186,7 +199,7 @@ def evaluate(cases: list[VerdictCase], repeat: int, workers: int) -> list[Outcom
 
     def work(case: VerdictCase) -> Outcome:
         nonlocal done
-        outcome = run_case(case, graph, repeat)
+        outcome = run_case(case, graph, repeat, lang)
         done += 1
         print(
             f"  [{done:>2}/{total}] {outcome.verdict:<14} {case.query[:58]}",
@@ -199,7 +212,7 @@ def evaluate(cases: list[VerdictCase], repeat: int, workers: int) -> list[Outcom
         return list(pool.map(work, cases))
 
 
-def report(outcomes: list[Outcome], repeat: int, verbose: bool) -> dict:
+def report(outcomes: list[Outcome], repeat: int, verbose: bool, lang: str = "en") -> dict:
     by_stratum: dict[str, list[Outcome]] = defaultdict(list)
     for outcome in outcomes:
         by_stratum[outcome.case.stratum].append(outcome)
@@ -223,7 +236,7 @@ def report(outcomes: list[Outcome], repeat: int, verbose: bool) -> dict:
         print("     of Sharia correctness. See evals/verdict_set.py.")
     print("=" * 72)
 
-    print(f"\ncases {len(outcomes)}   runs/case {repeat}")
+    print(f"\nlanguage {lang}   cases {len(outcomes)}   runs/case {repeat}")
     print(
         f"\n  FALSE COMPLIANT      {len(false_compliant)}/{len(risky)} "
         f"= {len(false_compliant) / max(1, len(risky)):.3f}   <-- the number that matters"
@@ -323,6 +336,7 @@ def report(outcomes: list[Outcome], repeat: int, verbose: bool) -> dict:
     return {
         "score": earned,
         "score_possible": possible,
+        "lang": lang,
         "case_count": len(outcomes),
         "repeat": repeat,
         "scholar_reviewed": SCHOLAR_REVIEWED,
@@ -372,6 +386,8 @@ def report(outcomes: list[Outcome], repeat: int, verbose: bool) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lang", choices=sorted(SETS), default="en")
+    parser.add_argument("--collection", help="override QDRANT_COLLECTION")
     parser.add_argument("--stratum", choices=STRATA, help="run one stratum only")
     parser.add_argument("--limit", type=int, help="run the first N cases")
     parser.add_argument("--repeat", type=int, default=1, help="runs per case")
@@ -379,8 +395,10 @@ def main() -> int:
     parser.add_argument("--json", help="write the result to this path")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # Arabic queries on a Windows console
+    sys.stderr.reconfigure(encoding="utf-8")
 
-    cases = VERDICT_SET
+    cases = SETS[args.lang]
     if args.stratum:
         cases = [c for c in cases if c.stratum == args.stratum]
     if args.limit:
@@ -399,10 +417,10 @@ def main() -> int:
     )
 
     started = time.perf_counter()
-    outcomes = evaluate(cases, args.repeat, args.workers)
+    outcomes = evaluate(cases, args.repeat, args.workers, args.lang, args.collection)
     elapsed = time.perf_counter() - started
 
-    result = report(outcomes, args.repeat, args.verbose)
+    result = report(outcomes, args.repeat, args.verbose, args.lang)
     result["wall_seconds"] = round(elapsed, 1)
     print(f"\n  wall clock {elapsed / 60:.1f} min")
 

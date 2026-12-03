@@ -207,3 +207,22 @@ def test_arabic_question_runs_end_to_end_in_arabic(bilingual_deps: AgentDeps) ->
     assert llm.users[1].startswith("RESPONSE LANGUAGE: Arabic")
     assert state["decision"].rule == "grounded_prohibition"
     assert state["decision"].rationale == "محظور بموجب: غرامة التأخير."
+
+
+# --- the Arabic verdict set inherits its expectations ------------------------
+
+
+def test_arabic_verdict_cases_mirror_english_cases() -> None:
+    from evals.verdict_set import VERDICT_SET
+    from evals.verdict_set_ar import ARABIC_QUERIES as VERDICT_QUERIES_AR
+    from evals.verdict_set_ar import VERDICT_SET_AR
+
+    english = {c.query: c for c in VERDICT_SET}
+    assert set(VERDICT_QUERIES_AR) <= set(english), (
+        "an English verdict case was reworded without updating its Arabic version"
+    )
+    assert {c.stratum for c in VERDICT_SET_AR} == {c.stratum for c in VERDICT_SET}
+    for en_query, ar in zip(VERDICT_QUERIES_AR, VERDICT_SET_AR, strict=True):
+        en = english[en_query]
+        assert (ar.accept, ar.stratum, ar.must_cite) == (en.accept, en.stratum, en.must_cite)
+        assert language.detect(ar.query) == "ar", ar.query
