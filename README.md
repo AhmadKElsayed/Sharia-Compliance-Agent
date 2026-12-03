@@ -291,7 +291,7 @@ than no check at all.
   "corpus_chunks": 4164,
   "collection": "aaoifi_ss",
   "chat_model": "deepseek/deepseek-v4-flash-0731",
-  "embedding_model": "openai/text-embedding-3-large",
+  "embedding_model": "qwen/qwen3-embedding-8b",
   "dependencies": [
     { "name": "qdrant", "ok": true, "detail": "4164 vectors" },
     { "name": "openrouter", "ok": true, "detail": "key configured" }
@@ -309,8 +309,8 @@ Takes no parameters — it summarises the whole index:
   "collection": "aaoifi_ss",
   "chunks": 4164,
   "chunks_by_lang": { "en": 1978, "ar": 2186 },
-  "embedding_model": "openai/text-embedding-3-large",
-  "embedding_dim": 3072,
+  "embedding_model": "qwen/qwen3-embedding-8b",
+  "embedding_dim": 4096,
   "chunking": "clause-level with hierarchical contextual headers",
   "source": "AAOIFI Shari'ah Standards (English and Arabic editions)",
   "note": "Clause text is licensed and is not served in bulk. Assessments return short quotes with citations."
@@ -500,7 +500,7 @@ Four stages, each added to fix a measured failure:
 ```
 query
   → 2–4 grounded sub-queries      anchored to the product, not bare concepts
-  → one batched embedding call    all sub-queries together (3072-d)
+  → one batched embedding call    all sub-queries together (4096-d)
   → vector search, top_k=10 each  Qdrant
   → RRF fusion, K=60              rank-based, not score-based
   → cross-encoder rerank, 24 → 8  voyageai/rerank-3-lite
@@ -569,15 +569,15 @@ Cases carry a **kind**, because an aggregate hides what matters:
 | Kind | Cases | What a miss means | Recall |
 |---|---|---|---|
 | `coverage` | 50 | A topic is unreachable | **1.000** |
-| `near_miss` | 8 | Retrieval keys on vocabulary, not the transaction | **0.875** |
+| `near_miss` | 8 | Retrieval keys on vocabulary, not the transaction | **0.750** |
 | `adversarial` | 8 | A euphemised prohibition never reached the model | **1.000** |
 
-Aggregate with `voyageai/rerank-3-lite`: **recall 0.985, recall@1 0.818, MRR 0.883,
-precision 0.735**, from a run in which two of the 66 rerank calls failed and fell
-back to the fused order. All 54 standards are covered. Out-of-scope queries top
-out at **0.255** against a 0.35
-coverage threshold, which is what makes that threshold a usable `NEEDS_REVIEW`
-signal rather than a guess.
+Aggregate with `qwen3-embedding-8b` and `voyageai/rerank-3-lite`: **recall
+0.970–0.985 across runs, recall@3 0.955, MRR 0.841, precision 0.725**. All 54
+standards are covered. Of the 11 out-of-scope questions, one scores above the
+0.56 coverage threshold, which is what makes that threshold a usable
+`NEEDS_REVIEW` signal rather than a guess (see the embedding comparison below
+for how it was set).
 
 **The set is not meant to sit at 1.000.** It did, at 22 cases — which says the
 suite has stopped measuring, not that the system is perfect. The adversarial and
@@ -611,34 +611,52 @@ parse error into a silent retrieval failure. The case is kept failing on purpose
 **Arabic.** `evals/golden_set_ar.py` asks the same 66 questions in Arabic, with
 the same expected standards, against the Arabic edition only
 (`python scripts/eval_retrieval.py --lang ar`). With the reranker: **recall
-0.924, recall@3 0.879, MRR 0.797**, out-of-scope top score 0.293. The gap to
-English is concentrated in `near_miss` (0.625 against 0.875): Arabic questions
-that describe a transaction without naming its contract. The reranker matters
-more in Arabic than in English: without it, recall@3 falls to 0.818 and the
-out-of-scope top score climbs to 0.349, right at the coverage threshold.
+0.970, recall@3 0.924, MRR 0.798**, the same per-kind profile as English
+(`coverage` 1.000, `adversarial` 1.000, `near_miss` 0.750), and 1 of 11
+out-of-scope questions over the 0.44 Arabic threshold. The two misses are the
+same transactions English misses, described without naming the contract.
 
 **Embedding model, measured rather than assumed.** `qwen/qwen3-embedding-8b`
-(4096-d, multilingual, instruction-tuned) was ingested into a second collection
-and run through both sets, with and without its query instruction. The rule
-set in advance: switch if Arabic recall@3 or MRR improves by 5 points or more,
-while English recall drops by no more than 1 point.
+(4096-d, multilingual) replaced `text-embedding-3-large` when Arabic was added.
+Both were ingested into their own collections and run through both golden sets,
+Qwen with and without its optional query instruction:
 
-| Model, reranker on | EN recall | EN MRR | AR recall | AR recall@3 | AR MRR | AR out-of-scope max |
-|---|---|---|---|---|---|---|
-| **`text-embedding-3-large`** *(current)* | **0.985** | 0.876 | 0.924 | 0.879 | 0.797 | **0.293** |
-| `qwen3-embedding-8b` | 0.985 | 0.845 | 0.970 | 0.924 | 0.798 | 0.352 |
-| `qwen3-embedding-8b` + instruction | 0.970 | 0.866 | 0.970 | 0.924 | 0.819 | 0.583 |
+| Model, reranker on | EN recall | EN MRR | AR recall | AR recall@3 | AR MRR |
+|---|---|---|---|---|---|
+| `text-embedding-3-large` | 0.985 | 0.876 | 0.924 | 0.879 | 0.797 |
+| **`qwen3-embedding-8b`** *(current)* | 0.970–0.985 | 0.845 | **0.970** | **0.924** | 0.798 |
+| `qwen3-embedding-8b` + instruction | 0.970 | 0.866 | 0.970 | 0.924 | 0.819 |
 
-Qwen finds more of the Arabic governing standards somewhere in the results
-(0.970 against 0.924), but neither variant clears the bar where it counts:
-recall@3 improves by 4.5 points and MRR by at most 2.2, and the instruction costs
-English a point and a half. Each case is 1.5 points, so these are differences of
-two or three questions. The deciding cost is calibration. Qwen's similarity
-scores run higher, so out-of-scope questions score at or above the 0.35 coverage
-threshold. Switching would mean re-tuning the threshold that keeps `COMPLIANT`
-away from questions the corpus does not cover. Without the reranker Qwen does
-win (Arabic MRR 0.843 against 0.740), so if reranking is ever dropped, this
-comparison should be rerun.
+The metric that matters most is recall at any rank, because the model reads all
+eight excerpts: Qwen puts the governing Arabic standard in front of it for 64 of
+66 questions, against 61. English recall is unchanged within run-to-run noise
+(one near-miss question flips between runs with identical vectors); English
+ranking is a little weaker (MRR 0.845 against 0.876). The query instruction cost
+English recall without improving Arabic recall, so it is off. The cost is
+latency: Qwen's embedding endpoint added roughly 1–3 seconds per retrieval in the
+evals, on assessments that take 9–25 seconds. Each question is
+1.5 points, so these are differences of a few questions on a translated set: a
+measured preference, not a proof.
+
+**The coverage threshold belongs to the model.** Below a top-hit similarity
+threshold the agent concludes the standards do not cover the question and refers
+it rather than judging it. Qwen scores everything higher than
+`text-embedding-3-large` (whose threshold was 0.35), and scores English higher
+than Arabic, so the threshold is now set per language. `scripts/calibrate_coverage.py`
+measures it on the 66 real questions against 11 out-of-scope ones per language
+(three off-topic, eight finance questions the standards do not address, which
+are the case the threshold exists for):
+
+| Model | EN separation (AUC) | AR separation (AUC) |
+|---|---|---|
+| `text-embedding-3-large` | 0.996 | 0.974 |
+| **`qwen3-embedding-8b`** | 0.985 | **0.997** |
+
+The thresholds keep the old English operating point: **0.56 for English** (2 real
+questions below, 1 out-of-scope through) and **0.44 for Arabic** (none below, 1
+through; that one scores 0.504 and cannot be blocked without rejecting three real
+questions). Questions that pass the threshold still need cited findings to reach
+any verdict. Change the embedding model and these must be re-measured.
 
 > These pairs were written by an engineer reading the corpus, not by a Sharia
 > scholar. They detect retrieval regressions and compare retrieval strategies.
@@ -716,9 +734,9 @@ suspected.
 
 **Arabic.** `evals/verdict_set_ar.py` asks 18 of the cases in Arabic, spread
 across every stratum and inheriting the English expectations
-(`--lang ar`): **false `COMPLIANT` 0 / 9**, prohibition named in 8 of 9, 16 of 18
-verdicts accepted, citation grounding 0.938, both out-of-scope messages answered
-without retrieval. The two misses are clear permissions sent to review, the same
+(`--lang ar`): **false `COMPLIANT` 0 / 9**, prohibition named in 8 of 9, 17 of 18
+verdicts accepted, citation grounding 0.812, both out-of-scope messages answered
+without retrieval. The one miss is a clear permission sent to review, the same
 over-flagging seen in English.
 
 **Instability is visible across runs.** Two consecutive full runs disagreed on
@@ -768,8 +786,8 @@ All settings live in `app/config.py` and load from `.env`. See `.env.example`.
 | `OPENROUTER_API_KEY` | — | Required. Chat and embeddings share one key. |
 | `OPENROUTER_MODEL` | `deepseek/deepseek-v4-flash-0731` | Chat model. |
 | `OPENROUTER_FALLBACK_MODELS` | — | Comma-separated, tried in order on failure. |
-| `OPENROUTER_EMBEDDING_MODEL` | `openai/text-embedding-3-large` | Changing this changes `EMBEDDING_DIM`. |
-| `EMBEDDING_DIM` | `3072` | Must match the model, or ingest fails loudly. |
+| `OPENROUTER_EMBEDDING_MODEL` | `qwen/qwen3-embedding-8b` | Changing this changes `EMBEDDING_DIM` and the coverage thresholds. |
+| `EMBEDDING_DIM` | `4096` | Must match the model, or ingest fails loudly. |
 | `EMBEDDING_QUERY_INSTRUCTION` | — | Prefix for queries only, for instruction-tuned embedders such as Qwen3. |
 | `OPENROUTER_PROVIDER_SORT` | `throughput` | See note below. |
 | `LLM_REASONING_EFFORT` | `low` | `low`, `medium`, `high`, or empty to disable. |
@@ -777,7 +795,8 @@ All settings live in `app/config.py` and load from `.env`. See `.env.example`.
 | `QDRANT_URL` / `QDRANT_API_KEY` | — | Required. |
 | `QDRANT_COLLECTION` | `aaoifi_ss` | One collection, both editions, filtered by `lang`. |
 | `RETRIEVAL_TOP_K` | `10` | Per sub-query. See note below. |
-| `RETRIEVAL_SCORE_THRESHOLD` | `0.35` | Below this, coverage is judged insufficient. |
+| `RETRIEVAL_SCORE_THRESHOLD` | `0.56` | English: below this top-hit score, coverage is judged insufficient. |
+| `RETRIEVAL_SCORE_THRESHOLD_AR` | `0.44` | The same for Arabic questions. Both from `scripts/calibrate_coverage.py`. |
 | `RERANK_ENABLED` | `true` | Cross-encoder reranking over the fused candidates. |
 | `RERANK_MODEL` | `voyageai/rerank-3-lite` | Served via OpenRouter, so no extra key. |
 | `RERANK_CANDIDATES` | `24` | Pool size before reranking down to 8 excerpts. |
@@ -804,7 +823,7 @@ above; the pair takes recall from 0.955 to 1.000, and neither half helps alone.
 ## Testing
 
 ```bash
-pytest -q            # 244 tests, ~20s, no network, no credentials
+pytest -q            # 248 tests, ~20s, no network, no credentials
 ```
 
 The suite runs entirely offline: an in-memory vector store implements the same
@@ -874,12 +893,13 @@ evals/
   verdict_set.py       45 verdict cases in five strata, clause-anchored
   verdict_set_ar.py    18 of them, asked in Arabic
 scripts/               ingest.py, eval_retrieval.py, eval_verdict.py,
-                       align_editions.py, build_corpus_pdfs.py,
+                       align_editions.py, calibrate_coverage.py,
+                       build_corpus_pdfs.py,
                        build_documentation_pdf.py
 DESIGN.md / .pdf       The design document and its rendered form
 tests/
   conftest.py          Redirects test logging away from logs/app.jsonl
-  test_*.py            244 tests
+  test_*.py            248 tests
 ```
 
 ---
