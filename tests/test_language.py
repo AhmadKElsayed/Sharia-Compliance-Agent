@@ -152,3 +152,58 @@ def test_arabic_cases_inherit_expectations_and_detect_as_arabic() -> None:
         assert (ar.expected, ar.kind) == (en.expected, en.kind)
         assert language.detect(ar.query) == "ar", ar.query
     assert all(language.detect(q) == "ar" for q in OUT_OF_SCOPE_AR)
+
+
+# --- the whole graph, asked in Arabic -------------------------------------
+
+
+def test_arabic_question_runs_end_to_end_in_arabic(bilingual_deps: AgentDeps) -> None:
+    from types import SimpleNamespace
+
+    from app.agent.graph import build_graph, initial_state
+
+    class Scripted:
+        def __init__(self) -> None:
+            self.users: list[str] = []
+            self.payloads = [
+                {
+                    "intent": "ASSESSMENT",
+                    "in_scope": True,
+                    "product_type": "المرابحة",
+                    "summary": "غرامة تأخير تعود إلى المصرف",
+                    "features": ["غرامة تأخير تعود إلى المصرف"],
+                    "concepts": ["غرامة التأخير"],
+                },
+                {
+                    "findings": [
+                        {
+                            "issue": "غرامة التأخير",
+                            "severity": "PROHIBITED",
+                            "explanation": "لا يجوز أن تعود الغرامة إلى المؤسسة.",
+                            "citations": [
+                                {"chunk_id": "SS-03/2/1", "quote": "لا يجوز أن تعود غرامة التأخير"}
+                            ],
+                        }
+                    ],
+                    "summary": "المقترح غير متوافق.",
+                },
+            ]
+
+        def complete_json(self, system: str, user: str, max_tokens: int = 2048):  # noqa: ANN201
+            self.users.append(user)
+            payload = self.payloads.pop(0)
+            response = SimpleNamespace(to_log=lambda include_content: {"model": "stub"})
+            return payload, response
+
+    llm = Scripted()
+    bilingual_deps.llm = llm
+    bilingual_deps.score_threshold = 0.05
+    state = build_graph(bilingual_deps).invoke(
+        initial_state("هل يجوز أن تعود غرامة التأخير في السداد إلى المصرف؟", "t-ar")
+    )
+
+    assert state["lang"] == "ar"
+    assert {h.lang for h in state["hits"]} == {"ar"}
+    assert llm.users[1].startswith("RESPONSE LANGUAGE: Arabic")
+    assert state["decision"].rule == "grounded_prohibition"
+    assert state["decision"].rationale == "محظور بموجب: غرامة التأخير."

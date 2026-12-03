@@ -19,8 +19,13 @@ class AssessRequest(BaseModel):
     query: str = Field(
         min_length=3,
         max_length=4000,
-        description="Plain-English description of the proposed product or transaction.",
+        description="Description of the proposed product or transaction, in English or Arabic.",
         examples=["Is it permissible to sell an asset in Murabaha before the bank owns it?"],
+    )
+    lang: Literal["en", "ar"] | None = Field(
+        default=None,
+        description="Language to search and answer in. Omit to detect it from the query: "
+        "an Arabic question is answered from the Arabic edition, in Arabic.",
     )
 
 
@@ -53,6 +58,10 @@ class RetrievedChunkOut(BaseModel):
 class AssessResponse(BaseModel):
     trace_id: str
     query: str
+    lang: Literal["en", "ar"] = Field(
+        default="en",
+        description="Language of the edition searched and of the model-written text.",
+    )
     verdict: Literal["COMPLIANT", "NON_COMPLIANT", "NEEDS_REVIEW", "IRRELEVANT"]
     """The three assessment outcomes, plus IRRELEVANT when the message was not a
     compliance question at all and nothing was assessed."""
@@ -91,6 +100,10 @@ class CorpusResponse(BaseModel):
 
     collection: str = Field(description="Qdrant collection backing retrieval.")
     chunks: int = Field(description="Number of indexed clauses.")
+    chunks_by_lang: dict[str, int] = Field(
+        default_factory=dict,
+        description="Indexed clauses per edition, e.g. {\"en\": 1978, \"ar\": 2186}.",
+    )
     embedding_model: str
     embedding_dim: int = Field(description="Vector width; must match the model.")
     chunking: str = Field(description="How the corpus was split.")
@@ -141,16 +154,27 @@ class ErrorResponse(BaseModel):
     error: ErrorDetail
 
 
-DISCLAIMER = (
-    "Decision support only. This assessment is generated from retrieved "
-    "standards text and must be reviewed by a qualified Sharia reviewer. It is "
-    "not a Sharia ruling and does not substitute for Sharia Supervisory Board "
-    "approval."
-)
+DISCLAIMERS = {
+    "en": (
+        "Decision support only. This assessment is generated from retrieved "
+        "standards text and must be reviewed by a qualified Sharia reviewer. It is "
+        "not a Sharia ruling and does not substitute for Sharia Supervisory Board "
+        "approval."
+    ),
+    "ar": (
+        "للدعم في اتخاذ القرار فقط. هذا التقييم مولد من نصوص المعايير المسترجعة، "
+        "ويجب أن يراجعه مراجع شرعي مؤهل. وهو ليس فتوى شرعية، ولا يغني عن اعتماد "
+        "هيئة الرقابة الشرعية."
+    ),
+}
 
-NO_ASSESSMENT_NOTE = (
-    "No compliance assessment was performed for this message."
-)
+NO_ASSESSMENT_NOTES = {
+    "en": "No compliance assessment was performed for this message.",
+    "ar": "لم يجر أي تقييم شرعي لهذه الرسالة.",
+}
+
+DISCLAIMER = DISCLAIMERS["en"]
+NO_ASSESSMENT_NOTE = NO_ASSESSMENT_NOTES["en"]
 
 
 def to_assess_response(
@@ -159,10 +183,12 @@ def to_assess_response(
     """Map terminal agent state onto the public response contract."""
     decision = state["decision"]
     llm_calls = state.get("llm_calls") or []
+    lang = state.get("lang") if state.get("lang") in DISCLAIMERS else "en"
 
     return AssessResponse(
         trace_id=trace_id,
         query=state["query"],
+        lang=lang,
         verdict=Verdict(decision.verdict).value,
         confidence=decision.confidence,
         rule=decision.rule,
@@ -201,8 +227,8 @@ def to_assess_response(
         model=(llm_calls[-1].get("model", "") if llm_calls else ""),
         latency_ms=latency_ms,
         disclaimer=(
-            NO_ASSESSMENT_NOTE
+            NO_ASSESSMENT_NOTES[lang]
             if decision.verdict == Verdict.IRRELEVANT
-            else DISCLAIMER
+            else DISCLAIMERS[lang]
         ),
     )

@@ -11,6 +11,7 @@ import pytest
 
 from app.agent.verdict import (
     COVERAGE_THRESHOLD,
+    GREETING_REPLY,
     Citation,
     Finding,
     Severity,
@@ -251,3 +252,24 @@ def test_end_to_end_fabricated_prohibition_cannot_convict() -> None:
     decision = decide(cleaned, STRONG)
     assert rejected == ["SFS-999#1.1"]
     assert decision.verdict is Verdict.NEEDS_REVIEW
+
+
+# --- language ------------------------------------------------------------
+
+
+def test_arabic_changes_the_wording_never_the_rule() -> None:
+    findings = [finding(Severity.PROHIBITED)]
+    en = decide(findings, STRONG)
+    ar = decide(findings, STRONG, lang="ar")
+    assert (ar.verdict, ar.rule, ar.confidence) == (en.verdict, en.rule, en.confidence)
+    assert ar.rationale.startswith("محظور بموجب")
+
+
+def test_every_rule_has_an_arabic_rationale() -> None:
+    from app.agent.verdict import RATIONALES
+
+    assert set(RATIONALES["ar"]) == set(RATIONALES["en"])
+
+
+def test_unsupported_lang_falls_back_to_english() -> None:
+    assert decide([], 0.0, greeting=True, lang="fr").rationale == GREETING_REPLY

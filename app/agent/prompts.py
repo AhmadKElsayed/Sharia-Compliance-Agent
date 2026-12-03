@@ -1,23 +1,28 @@
 """Prompt templates, versioned so a trace can be tied to the prompt that made it.
 
-Two prompts do the model-facing work: one extracts structure from a plain
-English query, one assesses that structure against retrieved clauses. Neither
-asks the model for a verdict — that is decided in ``verdict.py`` from the
-findings, so the label cannot drift with phrasing.
+Two prompts do the model-facing work: one extracts structure from a query in
+English or Arabic, one assesses that structure against retrieved clauses.
+Neither asks the model for a verdict — that is decided in ``verdict.py`` from
+the findings, so the label cannot drift with phrasing.
+
+The answer is written in the question's language. The system prompts stay
+fixed; the language arrives on a ``RESPONSE LANGUAGE`` line in the user message,
+so both languages share one cacheable system prompt.
 """
 
 from __future__ import annotations
 
+from app.agent import language
 from app.rag.store import SearchHit
 
-PROMPT_VERSION = "2026-09-09.1"
+PROMPT_VERSION = "2026-12-03.1"
 
 PARSE_SYSTEM = """\
 You are a Sharia compliance analyst assisting an Islamic bank's internal review team.
 
-Your task is to read a plain-English message, classify what it is, and — if it is a
-question about a financial product or transaction — extract its structure. You do
-NOT decide compliance at this stage.
+Your task is to read a message, written in English or Arabic, classify what it is,
+and — if it is a question about a financial product or transaction — extract its
+structure. You do NOT decide compliance at this stage.
 
 Respond with a single JSON object and nothing else:
 
@@ -52,7 +57,12 @@ Guidance:
   2% annual return" rather than "involves riba".
 - If the question omits detail, list only what it actually states. Do not invent
   terms the user did not give.
-- Prefer 3-6 features and 2-5 concepts.\
+- Prefer 3-6 features and 2-5 concepts.
+- Write "product_type", "summary", "features" and "concepts" in the language of
+  the message. They are used as search queries against the standards in that
+  language, so an Arabic message needs Arabic values, using the established
+  Arabic terms (المرابحة، الربا، الغرر، الإجارة), not transliterations. The keys
+  and the "intent" values stay in English as shown.\
 """
 
 ASSESS_SYSTEM = """\
@@ -117,7 +127,13 @@ Rules you must follow:
 - Base findings only on the supplied excerpts, never on outside knowledge.
 - If the excerpts do not address a feature, say so with severity UNRESOLVED rather
   than guessing.
-- Prefer several precise findings over one broad one.\
+- Prefer several precise findings over one broad one.
+
+Language: write "issue", "explanation", "open_questions", "summary" and
+"recommended_actions" in the language named on the RESPONSE LANGUAGE line of the
+message. The JSON keys, the "severity" values and every "chunk_id" stay exactly
+as specified above, and each "quote" stays verbatim in the excerpt's own
+language.\
 """
 
 
@@ -131,6 +147,7 @@ def render_assess_user(
     summary: str,
     features: list[str],
     hits: list[SearchHit],
+    lang: str = language.EN,
 ) -> str:
     """User message for the assessment call.
 
@@ -153,6 +170,7 @@ def render_assess_user(
     excerpts = "\n\n".join(blocks) or "(no excerpts retrieved)"
 
     return (
+        f"RESPONSE LANGUAGE: {language.NAMES.get(lang, language.NAMES[language.EN])}\n\n"
         f"ORIGINAL QUESTION:\n{query.strip()}\n\n"
         f"RESTATED PROPOSAL:\n{summary}\n\n"
         f"STRUCTURAL FEATURES:\n{feature_lines}\n\n"

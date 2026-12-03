@@ -437,6 +437,7 @@ def assess(state: AgentState, deps: AgentDeps) -> AgentState:
         state.get("proposal_summary", state["query"]),
         state.get("features", []),
         hits,
+        lang=query_lang(state),
     )
 
     try:
@@ -495,6 +496,7 @@ def decide_verdict(state: AgentState, deps: AgentDeps) -> AgentState:
         out_of_scope=state.get("in_scope") is False,
         greeting=state.get("intent") == INTENT_GREETING,
         coverage_threshold=deps.score_threshold,
+        lang=query_lang(state),
     )
     state["decision"] = decision
 

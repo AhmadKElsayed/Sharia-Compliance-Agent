@@ -112,6 +112,15 @@ def _hit(payload: dict[str, Any], score: float) -> SearchHit:
     )
 
 
+def _lang_filter(lang: str | None) -> qmodels.Filter | None:
+    """A filter keeping one language's points, or None for all of them."""
+    if not lang:
+        return None
+    return qmodels.Filter(
+        must=[qmodels.FieldCondition(key="lang", match=qmodels.MatchValue(value=lang))]
+    )
+
+
 @runtime_checkable
 class VectorStore(Protocol):
     """Storage and similarity search over corpus chunks."""
@@ -134,8 +143,8 @@ class VectorStore(Protocol):
         """Return the nearest chunks by cosine similarity, optionally in one language."""
         ...
 
-    def count(self) -> int:
-        """Number of stored vectors."""
+    def count(self, lang: str | None = None) -> int:
+        """Number of stored vectors, optionally in one language."""
         ...
 
     def ping(self) -> bool:
@@ -248,29 +257,22 @@ class QdrantStore:
         score_threshold: float | None = None,
         lang: str | None = None,
     ) -> list[SearchHit]:
-        query_filter = None
-        if lang:
-            query_filter = qmodels.Filter(
-                must=[
-                    qmodels.FieldCondition(
-                        key="lang", match=qmodels.MatchValue(value=lang)
-                    )
-                ]
-            )
         response = self._client.query_points(
             collection_name=self._collection,
             query=vector,
-            query_filter=query_filter,
+            query_filter=_lang_filter(lang),
             limit=top_k,
             score_threshold=score_threshold,
             with_payload=True,
         )
         return [_hit(p.payload or {}, p.score) for p in response.points]
 
-    def count(self) -> int:
+    def count(self, lang: str | None = None) -> int:
         if not self._exists():
             return 0
-        return self._client.count(self._collection, exact=True).count
+        return self._client.count(
+            self._collection, count_filter=_lang_filter(lang), exact=True
+        ).count
 
     def ping(self) -> bool:
         try:
@@ -332,8 +334,10 @@ class InMemoryStore:
         scored.sort(key=lambda pair: pair[0], reverse=True)
         return [_hit(payload, score) for score, payload in scored[:top_k]]
 
-    def count(self) -> int:
-        return len(self._points)
+    def count(self, lang: str | None = None) -> int:
+        if not lang:
+            return len(self._points)
+        return sum((p.get("lang") or "en") == lang for _, p in self._points.values())
 
     def ping(self) -> bool:
         return True
