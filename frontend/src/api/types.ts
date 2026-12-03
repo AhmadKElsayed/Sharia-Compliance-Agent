@@ -3,6 +3,8 @@
 
 export type Verdict = "COMPLIANT" | "NON_COMPLIANT" | "NEEDS_REVIEW" | "IRRELEVANT";
 export type Severity = "PROHIBITED" | "CONDITIONAL" | "UNRESOLVED" | "PERMISSIBLE";
+/** Language of the question, the edition searched and the model's text. */
+export type ContentLang = "en" | "ar";
 
 export interface Citation {
   chunk_id: string;
@@ -29,6 +31,8 @@ export interface RetrievedChunk {
 export interface AssessResponse {
   trace_id: string;
   query: string;
+  /** Absent from assessments saved to history before Arabic support. */
+  lang?: ContentLang;
   verdict: Verdict;
   confidence: number;
   rule: string;

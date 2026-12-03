@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { AssessResponse } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { buildReport } from "@/lib/report";
-import { formatSeconds } from "@/lib/utils";
+import { contentProps, formatSeconds } from "@/lib/utils";
 import { sortFindings } from "@/lib/verdict";
 import { FindingCard } from "./FindingCard";
 import { VerdictBanner } from "./VerdictBanner";
@@ -37,6 +37,7 @@ export function ResultView({ result, savedAt }: { result: AssessResponse; savedA
   const { copied, copy } = useCopy();
   const findings = sortFindings(result.findings);
   const assessedAt = savedAt ? new Date(savedAt) : undefined;
+  const text = contentProps(result.lang);
 
   return (
     <div className="space-y-5">
@@ -55,7 +56,7 @@ export function ResultView({ result, savedAt }: { result: AssessResponse; savedA
         {findings.length ? (
           <div className="space-y-3">
             {findings.map((f, i) => (
-              <FindingCard key={`${i}-${f.issue}`} finding={f} index={i} />
+              <FindingCard key={`${i}-${f.issue}`} finding={f} index={i} lang={result.lang} />
             ))}
           </div>
         ) : (
@@ -74,7 +75,7 @@ export function ResultView({ result, savedAt }: { result: AssessResponse; savedA
             <section className="print-avoid-break rounded-xl border bg-card p-5 shadow-sm">
               <SectionTitle icon={HelpCircle}>{t("result.openQuestions")}</SectionTitle>
               <p className="mb-3 text-xs leading-relaxed text-muted-foreground">{t("result.openQuestionsHint")}</p>
-              <ul lang="en" dir="ltr" className="space-y-2.5 text-sm leading-relaxed">
+              <ul {...text} className="space-y-2.5 text-sm leading-relaxed">
                 {result.open_questions.map((q) => (
                   <li key={q} className="flex gap-2.5">
                     <span className="mt-2 size-1.5 shrink-0 rounded-full bg-review" />
@@ -87,7 +88,7 @@ export function ResultView({ result, savedAt }: { result: AssessResponse; savedA
           {result.recommended_actions.length > 0 && (
             <section className="print-avoid-break rounded-xl border bg-card p-5 shadow-sm">
               <SectionTitle icon={ListChecks}>{t("result.actions")}</SectionTitle>
-              <ol lang="en" dir="ltr" className="space-y-2.5 text-sm leading-relaxed">
+              <ol {...text} className="space-y-2.5 text-sm leading-relaxed">
                 {result.recommended_actions.map((a, i) => (
                   <li key={a} className="flex gap-2.5">
                     <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground tabular-nums">
@@ -107,7 +108,7 @@ export function ResultView({ result, savedAt }: { result: AssessResponse; savedA
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-accent" />
           <div>
             <p className="text-sm font-semibold">{t("result.disclaimerTitle")}</p>
-            <p lang="en" dir="ltr" className="mt-1 text-start text-sm leading-relaxed text-muted-foreground">
+            <p {...text} className="mt-1 text-start text-sm leading-relaxed text-muted-foreground">
               {result.disclaimer}
             </p>
           </div>

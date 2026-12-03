@@ -99,9 +99,14 @@
   :lang(ar) body {
     font-family: var(--font-arabic);
   }
-  /* English model output keeps the Latin face even inside the Arabic UI. */
+  /* Model output takes the face of its own language, whatever the UI's:
+     an English answer in the Arabic UI stays Latin, and an Arabic answer in
+     the English UI gets the Arabic face. */
   :lang(ar) [lang="en"] {
     font-family: var(--font-sans);
+  }
+  [lang="ar"] {
+    font-family: var(--font-arabic);
   }
   ::selection {
     background: color-mix(in oklch, var(--primary) 22%, transparent);
