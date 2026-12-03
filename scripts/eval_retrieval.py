@@ -11,6 +11,12 @@ Usage:
     python scripts/eval_retrieval.py --no-rerank     # force reranking off
     python scripts/eval_retrieval.py --top-k 10      # override per-sub-query k
     python scripts/eval_retrieval.py --verbose       # show every case
+    python scripts/eval_retrieval.py --lang ar       # the Arabic set, Arabic edition
+    python scripts/eval_retrieval.py --collection aaoifi_ss_qwen3
+
+The embedding model comes from settings, so comparing models means pointing
+OPENROUTER_EMBEDDING_MODEL, EMBEDDING_DIM and EMBEDDING_QUERY_INSTRUCTION at the
+model a collection was built with.
 """
 
 from __future__ import annotations
@@ -31,10 +37,22 @@ from evals.golden_set import (  # noqa: E402
     GOLDEN_SET,
     NEAR_MISS,
     OUT_OF_SCOPE,
+    GoldenCase,
 )
+from evals.golden_set_ar import GOLDEN_SET_AR, OUT_OF_SCOPE_AR  # noqa: E402
+
+SETS: dict[str, tuple[list[GoldenCase], list[str]]] = {
+    "en": (GOLDEN_SET, OUT_OF_SCOPE),
+    "ar": (GOLDEN_SET_AR, OUT_OF_SCOPE_AR),
+}
 
 
-def evaluate(deps: AgentDeps, verbose: bool = False) -> dict[str, float]:
+def evaluate(
+    deps: AgentDeps,
+    verbose: bool = False,
+    lang: str = "en",
+) -> dict[str, float]:
+    cases, out_of_scope = SETS[lang]
     hits_at_1 = hits_at_3 = hits_any = 0
     reciprocal_ranks: list[float] = []
     precisions: list[float] = []
@@ -42,9 +60,10 @@ def evaluate(deps: AgentDeps, verbose: bool = False) -> dict[str, float]:
     failures: list[str] = []
     by_kind: dict[str, list[int]] = {}
 
-    for gold in GOLDEN_SET:
+    for gold in cases:
         state = {
             "query": gold.query,
+            "lang": lang,
             "retrieval_round": 0,
             "node_path": [],
             "errors": [],
@@ -87,16 +106,17 @@ def evaluate(deps: AgentDeps, verbose: bool = False) -> dict[str, float]:
 
     # Out-of-scope queries should score low enough to trip the coverage rule.
     oos_scores = []
-    for query in OUT_OF_SCOPE:
+    for query in out_of_scope:
         state = {
-            "query": query, "retrieval_round": 0, "node_path": [], "errors": [],
+            "query": query, "lang": lang, "retrieval_round": 0, "node_path": [], "errors": [],
             "features": [], "concepts": [],
         }
         plan_retrieval(state, deps)
         retrieve(state, deps)
         oos_scores.append(state.get("top_score", 0.0))
+    threshold = deps.threshold_for(lang)
 
-    n = len(GOLDEN_SET)
+    n = len(cases)
     results = {
         "recall_any": hits_any / n,
         "recall_at_1": hits_at_1 / n,
@@ -105,6 +125,9 @@ def evaluate(deps: AgentDeps, verbose: bool = False) -> dict[str, float]:
         "precision": sum(precisions) / n,
         "latency_s": sum(latencies) / n,
         "oos_max_score": max(oos_scores) if oos_scores else 0.0,
+        "oos_passed": sum(score >= threshold for score in oos_scores),
+        "oos_count": len(oos_scores),
+        "threshold": threshold,
     }
     for kind, (found, total) in by_kind.items():
         results[f"recall_{kind}"] = found / total if total else 0.0
@@ -122,9 +145,14 @@ def main() -> int:
     parser.add_argument("--no-rerank", action="store_true")
     parser.add_argument("--top-k", type=int, default=None)
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--lang", choices=sorted(SETS), default="en")
+    parser.add_argument("--collection", help="override QDRANT_COLLECTION")
     args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # Arabic queries on a Windows console
 
     settings = get_settings()
+    if args.collection:
+        settings = settings.model_copy(update={"qdrant_collection": args.collection})
     if settings.missing_required():
         print(f"ERROR: missing {settings.missing_required()}", file=sys.stderr)
         return 2
@@ -138,15 +166,21 @@ def main() -> int:
         store=build_store(settings),
         top_k=top_k,
         score_threshold=settings.retrieval_score_threshold,
+        score_thresholds=settings.score_thresholds(),
         reranker=_build_reranker(settings) if rerank else None,
     )
 
-    print(f"cases      : {len(GOLDEN_SET)} golden + {len(OUT_OF_SCOPE)} out-of-scope")
+    cases, out_of_scope = SETS[args.lang]
+    print(f"language   : {args.lang}")
+    print(f"collection : {settings.qdrant_collection}")
+    print(f"embedding  : {settings.openrouter_embedding_model}"
+          f"{' (query instruction)' if settings.embedding_query_instruction else ''}")
+    print(f"cases      : {len(cases)} golden + {len(out_of_scope)} out-of-scope")
     print(f"top_k      : {top_k} per sub-query")
     print(f"rerank     : {settings.rerank_model if rerank else 'OFF'}")
     print()
 
-    results = evaluate(deps, verbose=args.verbose)
+    results = evaluate(deps, verbose=args.verbose, lang=args.lang)
 
     print()
     print(f"  recall (any rank) : {results['recall_any']:.3f}")
@@ -156,13 +190,15 @@ def main() -> int:
     print(f"  precision         : {results['precision']:.3f}")
     print(f"  latency/query     : {results['latency_s']:.2f}s")
     print(f"  out-of-scope max  : {results['oos_max_score']:.3f} "
-          f"(threshold {settings.retrieval_score_threshold})")
+          f"(threshold {results['threshold']}, {args.lang})")
+    print(f"  out-of-scope over : {results['oos_passed']}/{results['oos_count']} "
+          "(would pass the coverage check)")
 
     print("\n  recall by kind:")
     for kind in (COVERAGE, NEAR_MISS, ADVERSARIAL):
         key = f"recall_{kind}"
         if key in results:
-            n = sum(1 for c in GOLDEN_SET if c.kind == kind)
+            n = sum(1 for c in cases if c.kind == kind)
             print(f"    {kind:12} : {results[key]:.3f}  ({n} cases)")
     return 0
 

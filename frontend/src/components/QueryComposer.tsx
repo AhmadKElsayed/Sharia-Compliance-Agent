@@ -87,9 +87,6 @@ export const QueryComposer = forwardRef<HTMLTextAreaElement, Props>(function Que
           {!busy && <ArrowRight className="rtl:rotate-180" />}
         </Button>
       </div>
-      {i18n.language === "ar" && (
-        <p className="mt-2 px-1 text-xs text-muted-foreground">{t("composer.englishNote")}</p>
-      )}
     </form>
   );
 });

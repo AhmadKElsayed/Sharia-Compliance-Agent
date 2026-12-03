@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app.agent import language
 from app.agent.llm import LLMClient, LLMError
 from app.agent.prompts import (
     ASSESS_SYSTEM,
@@ -58,21 +59,43 @@ class AgentDeps:
         max_tokens: int = 12000,
         reranker: "Reranker | None" = None,
         rerank_candidates: int = 24,
+        score_thresholds: dict[str, float] | None = None,
     ) -> None:
         self.llm = llm
         self.embedder = embedder
         self.store = store
         self.top_k = top_k
         self.score_threshold = score_threshold
+        # Per-language overrides. Similarity scores are not on the same scale in
+        # every language, so one cut-off cannot serve both editions.
+        self.score_thresholds = dict(score_thresholds or {})
         self.max_tokens = max_tokens
         # Optional; retrieval degrades to fused vector ordering without it.
         self.reranker = reranker
         self.rerank_candidates = rerank_candidates
 
+    def threshold_for(self, lang: str) -> float:
+        """The coverage threshold for a question in ``lang``."""
+        return self.score_thresholds.get(lang, self.score_threshold)
+
 
 def _record_call(state: AgentState, node: str, response: Any) -> None:
     calls = state.setdefault("llm_calls", [])
     calls.append({"node": node, **response.to_log(include_content=False)})
+
+
+def query_lang(state: AgentState) -> str:
+    """The question's language, detected once and kept in state.
+
+    The API sets ``lang`` when the caller names one. Otherwise it is detected
+    here on first use, so the eval scripts, which call the retrieval nodes
+    directly, get the same behaviour as the graph.
+    """
+    lang = language.normalise(state.get("lang"))
+    if lang is None:
+        lang = language.detect(state.get("query", ""))
+    state["lang"] = lang
+    return lang
 
 
 def _mark(state: AgentState, node: str) -> None:
@@ -167,6 +190,7 @@ def plan_retrieval(state: AgentState, deps: AgentDeps) -> AgentState:
     round_no = state.get("retrieval_round", 0) + 1
     state["retrieval_round"] = round_no
     query = state["query"]
+    lang = query_lang(state)
 
     product = (state.get("product_type") or "").strip()
 
@@ -175,14 +199,15 @@ def plan_retrieval(state: AgentState, deps: AgentDeps) -> AgentState:
         for feature in state.get("features", [])[:2]:
             sub.append(_ground(feature, product))
         for concept in state.get("concepts", [])[:2]:
-            sub.append(_ground(concept, product, template="{text} in {product}"))
+            sub.append(
+                _ground(concept, product, template=language.CONCEPT_TEMPLATE[lang])
+            )
     else:
         state["broadened"] = True
-        sub = [
-            query,
-            f"{state.get('product_type', 'financial product')} compliance assessment criteria",
-            "prohibited features in Islamic financial products",
-            "permissible alternative structures",
+        broad_product = product or language.DEFAULT_PRODUCT[lang]
+        sub = [query] + [
+            template.format(product=broad_product)
+            for template in language.BROADENED_QUERIES[lang]
         ]
 
     deduped: list[str] = []
@@ -218,7 +243,7 @@ def _embed_sub_queries(
         return []
 
     try:
-        vectors = deps.embedder.embed_documents(sub_queries)
+        vectors = deps.embedder.embed_queries(sub_queries)
         if len(vectors) == len(sub_queries):
             return list(zip(sub_queries, vectors, strict=True))
         _error(
@@ -240,8 +265,13 @@ def _embed_sub_queries(
 
 
 def retrieve(state: AgentState, deps: AgentDeps) -> AgentState:
-    """Search the store for each sub-query, then merge and rank the results."""
+    """Search the store for each sub-query, then merge and rank the results.
+
+    Only the question's own edition is searched: an Arabic question is answered
+    from the Arabic standards, an English one from the English translation.
+    """
     _mark(state, "retrieve")
+    lang = query_lang(state)
 
     best: dict[str, SearchHit] = {}
     fused: dict[str, float] = {}
@@ -252,7 +282,7 @@ def retrieve(state: AgentState, deps: AgentDeps) -> AgentState:
         if vector is None:
             continue
         try:
-            hits = deps.store.search(vector, top_k=deps.top_k)
+            hits = deps.store.search(vector, top_k=deps.top_k, lang=lang)
         except Exception as exc:  # noqa: BLE001 - one bad sub-query must not abort
             _error(state, f"retrieval failed for {sub_query!r}: {exc}")
             continue
@@ -294,6 +324,7 @@ def retrieve(state: AgentState, deps: AgentDeps) -> AgentState:
         "retrieval.result",
         extra={
             "sub_queries": state.get("sub_queries", []),
+            "lang": lang,
             "chunks": [h.to_log() for h in ranked],
             "top_score": state["top_score"],
         },
@@ -335,7 +366,7 @@ def should_broaden(state: AgentState, deps: AgentDeps) -> str:
     if state.get("in_scope") is False:
         return "decide_verdict"
 
-    weak = state.get("top_score", 0.0) < deps.score_threshold
+    weak = state.get("top_score", 0.0) < deps.threshold_for(query_lang(state))
     if weak and state.get("retrieval_round", 1) < MAX_RETRIEVAL_ROUNDS:
         return "plan_retrieval"
     return "assess"
@@ -414,6 +445,7 @@ def assess(state: AgentState, deps: AgentDeps) -> AgentState:
         state.get("proposal_summary", state["query"]),
         state.get("features", []),
         hits,
+        lang=query_lang(state),
     )
 
     try:
@@ -471,7 +503,8 @@ def decide_verdict(state: AgentState, deps: AgentDeps) -> AgentState:
         state.get("top_score", 0.0),
         out_of_scope=state.get("in_scope") is False,
         greeting=state.get("intent") == INTENT_GREETING,
-        coverage_threshold=deps.score_threshold,
+        coverage_threshold=deps.threshold_for(query_lang(state)),
+        lang=query_lang(state),
     )
     state["decision"] = decision
 

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { AssessResponse } from "@/api/types";
 import { VERDICT_STYLE } from "@/lib/verdict";
-import { cn } from "@/lib/utils";
+import { cn, contentProps } from "@/lib/utils";
 
 export function VerdictBanner({ result }: { result: AssessResponse }) {
   const { t, i18n } = useTranslation();
@@ -47,7 +47,7 @@ export function VerdictBanner({ result }: { result: AssessResponse }) {
       </div>
 
       {(result.rationale || result.summary) && (
-        <div className="space-y-3 border-t p-5 sm:p-6" lang="en" dir="ltr">
+        <div className="space-y-3 border-t p-5 sm:p-6" {...contentProps(result.lang)}>
           {result.summary && <p className="text-[15px] leading-relaxed">{result.summary}</p>}
           {result.rationale && result.rationale !== result.summary && (
             <p className="text-sm leading-relaxed text-muted-foreground">{result.rationale}</p>

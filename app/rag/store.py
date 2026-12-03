@@ -4,6 +4,11 @@ The protocol exists for two reasons. It keeps the default test suite
 credential-free and fast — ``InMemoryStore`` runs the same contract as Qdrant —
 and it means swapping the backing store later touches one file rather than the
 agent.
+
+Both AAOIFI editions live in one collection. Every point carries ``lang``, which
+has a payload index, and a search can be restricted to one language. A second
+collection per language would double the configuration for no gain: filtered
+search on an indexed keyword field is what Qdrant is built for.
 """
 
 from __future__ import annotations
@@ -43,6 +48,7 @@ class SearchHit:
     citation: str
     text: str
     breadcrumb: str = ""
+    lang: str = "en"
 
     def embedding_context(self) -> str:
         """Text handed to the reranker.
@@ -77,7 +83,17 @@ def _payload(chunk: Chunk) -> dict[str, Any]:
         "text": chunk.text,
         "breadcrumb": chunk.breadcrumb,
         "lang": chunk.lang,
+        "standard_no": chunk.standard_no,
+        "page": chunk.page,
     }
+
+
+# Fields searches filter on. Qdrant filters unindexed fields too, but slowly,
+# and its docs ask for an index on any field used in a filter.
+PAYLOAD_INDEXES = {
+    "lang": qmodels.PayloadSchemaType.KEYWORD,
+    "standard_no": qmodels.PayloadSchemaType.INTEGER,
+}
 
 
 def _hit(payload: dict[str, Any], score: float) -> SearchHit:
@@ -91,6 +107,17 @@ def _hit(payload: dict[str, Any], score: float) -> SearchHit:
         citation=payload.get("citation", ""),
         text=payload.get("text", ""),
         breadcrumb=payload.get("breadcrumb", ""),
+        # Points ingested before the Arabic edition existed are all English.
+        lang=payload.get("lang") or "en",
+    )
+
+
+def _lang_filter(lang: str | None) -> qmodels.Filter | None:
+    """A filter keeping one language's points, or None for all of them."""
+    if not lang:
+        return None
+    return qmodels.Filter(
+        must=[qmodels.FieldCondition(key="lang", match=qmodels.MatchValue(value=lang))]
     )
 
 
@@ -107,13 +134,17 @@ class VectorStore(Protocol):
         ...
 
     def search(
-        self, vector: list[float], top_k: int, score_threshold: float | None = None
+        self,
+        vector: list[float],
+        top_k: int,
+        score_threshold: float | None = None,
+        lang: str | None = None,
     ) -> list[SearchHit]:
-        """Return the nearest chunks by cosine similarity."""
+        """Return the nearest chunks by cosine similarity, optionally in one language."""
         ...
 
-    def count(self) -> int:
-        """Number of stored vectors."""
+    def count(self, lang: str | None = None) -> int:
+        """Number of stored vectors, optionally in one language."""
         ...
 
     def ping(self) -> bool:
@@ -155,6 +186,7 @@ class QdrantStore:
                     size=dim, distance=qmodels.Distance.COSINE
                 ),
             )
+            self._ensure_indexes()
             return
 
         info = self._client.get_collection(self._collection)
@@ -166,6 +198,20 @@ class QdrantStore:
                 f"configured embedding model produces {dim}. Re-run with --recreate "
                 f"to rebuild it."
             )
+        self._ensure_indexes(info.payload_schema or {})
+
+    def _ensure_indexes(self, existing: dict[str, Any] | None = None) -> None:
+        """Create any missing payload index. Indexing an existing collection is
+        allowed, so an English-only collection gains them on its next ingest."""
+        existing = existing or {}
+        for field, schema in PAYLOAD_INDEXES.items():
+            if field not in existing:
+                self._client.create_payload_index(
+                    collection_name=self._collection,
+                    field_name=field,
+                    field_schema=schema,
+                    wait=True,
+                )
 
     def upsert(self, chunks: list[Chunk], vectors: list[list[float]]) -> int:
         if len(chunks) != len(vectors):
@@ -205,21 +251,28 @@ class QdrantStore:
                 time.sleep(UPSERT_BACKOFF_SECONDS * 2 ** (attempt - 1))
 
     def search(
-        self, vector: list[float], top_k: int, score_threshold: float | None = None
+        self,
+        vector: list[float],
+        top_k: int,
+        score_threshold: float | None = None,
+        lang: str | None = None,
     ) -> list[SearchHit]:
         response = self._client.query_points(
             collection_name=self._collection,
             query=vector,
+            query_filter=_lang_filter(lang),
             limit=top_k,
             score_threshold=score_threshold,
             with_payload=True,
         )
         return [_hit(p.payload or {}, p.score) for p in response.points]
 
-    def count(self) -> int:
+    def count(self, lang: str | None = None) -> int:
         if not self._exists():
             return 0
-        return self._client.count(self._collection, exact=True).count
+        return self._client.count(
+            self._collection, count_filter=_lang_filter(lang), exact=True
+        ).count
 
     def ping(self) -> bool:
         try:
@@ -264,10 +317,16 @@ class InMemoryStore:
         return len(chunks)
 
     def search(
-        self, vector: list[float], top_k: int, score_threshold: float | None = None
+        self,
+        vector: list[float],
+        top_k: int,
+        score_threshold: float | None = None,
+        lang: str | None = None,
     ) -> list[SearchHit]:
         scored: list[tuple[float, dict[str, Any]]] = []
         for stored, payload in self._points.values():
+            if lang and (payload.get("lang") or "en") != lang:
+                continue
             score = sum(a * b for a, b in zip(vector, stored, strict=True))
             if score_threshold is None or score >= score_threshold:
                 scored.append((score, payload))
@@ -275,8 +334,10 @@ class InMemoryStore:
         scored.sort(key=lambda pair: pair[0], reverse=True)
         return [_hit(payload, score) for score, payload in scored[:top_k]]
 
-    def count(self) -> int:
-        return len(self._points)
+    def count(self, lang: str | None = None) -> int:
+        if not lang:
+            return len(self._points)
+        return sum((p.get("lang") or "en") == lang for _, p in self._points.values())
 
     def ping(self) -> bool:
         return True

@@ -14,7 +14,7 @@
   "hero": {
     "eyebrow": "Decision support for compliance reviewers",
     "title": "Assess a financial product against the AAOIFI Shari'ah Standards",
-    "subtitle": "Describe a proposed product or transaction in plain English. You get a structured verdict, the exact clauses behind it, and everything that still needs a reviewer's judgement."
+    "subtitle": "Describe a proposed product or transaction in English or Arabic. You get a structured verdict, the exact clauses behind it, and everything that still needs a reviewer's judgement."
   },
   "composer": {
     "label": "Describe the product or transaction",
@@ -23,8 +23,7 @@
     "submitting": "Assessing…",
     "shortcut": "Ctrl + Enter to submit",
     "tooShort": "Please write at least {{min}} characters.",
-    "tooLong": "Please keep the description under {{max}} characters.",
-    "englishNote": "The standards are indexed in English, so English descriptions give the most reliable results."
+    "tooLong": "Please keep the description under {{max}} characters."
   },
   "examples": {
     "title": "Try an example",
@@ -138,13 +137,13 @@
     "title": "About this assistant",
     "intro": "The Sharia Compliance Assistant helps internal compliance teams make a first assessment of whether a proposed financial product or transaction is consistent with the AAOIFI Shari'ah Standards.",
     "sourceTitle": "Source",
-    "source": "The knowledge base is the published AAOIFI Shari'ah Standards (English edition): 54 standards and 1,973 normative clauses. Every citation is a real clause number you can look up in the book.",
+    "source": "The knowledge base is the published AAOIFI Shari'ah Standards in both editions: the Arabic (58 standards, 2,186 normative clauses) and the English translation (54 standards, 1,978 clauses). A question is answered from the edition in its own language, and every citation is a real clause number you can look up in that book.",
     "verdictsTitle": "What the verdicts mean",
     "howTitle": "How the verdict is reached",
     "how": "The language model identifies issues and cites clauses; it never chooses the verdict. A fixed set of rules turns the findings into a verdict, and any citation that does not match the retrieved text is removed before that happens. When in doubt, the assistant answers Needs review.",
     "limitsTitle": "Limitations",
     "limit1": "Decision support only. It is not a Sharia ruling and does not replace Sharia Supervisory Board approval.",
-    "limit2": "The assistant reasons from the English translation; the Arabic text is authoritative.",
+    "limit2": "The Arabic text is authoritative. English questions are answered from the English translation, which numbers a few clauses differently and lacks standards 55 to 58.",
     "limit3": "Identical questions can occasionally receive different verdicts on borderline cases.",
     "limit4": "Appendices containing the juristic reasoning are not indexed.",
     "close": "Close"

@@ -1,6 +1,7 @@
 import { MessageCircleQuestion } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AssessResponse } from "@/api/types";
+import { contentProps } from "@/lib/utils";
 import { ExamplePrompts } from "./ExamplePrompts";
 
 export function NotAssessedView({ result, onPick }: { result: AssessResponse; onPick: (q: string) => void }) {
@@ -14,7 +15,7 @@ export function NotAssessedView({ result, onPick }: { result: AssessResponse; on
         <h2 className="text-lg font-semibold">{t("notAssessed.title")}</h2>
         <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">{t("notAssessed.body")}</p>
         {result.rationale && (
-          <p lang="en" dir="ltr" className="mx-auto mt-4 max-w-lg text-xs text-muted-foreground/80 italic">
+          <p {...contentProps(result.lang)} className="mx-auto mt-4 max-w-lg text-xs text-muted-foreground/80 italic">
             {result.rationale}
           </p>
         )}

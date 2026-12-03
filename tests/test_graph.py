@@ -300,7 +300,7 @@ def test_retrieval_uses_rank_fusion_not_raw_score(store_and_embedder) -> None:
         def __init__(self) -> None:
             self.calls = 0
 
-        def search(self, vector, top_k, score_threshold=None):  # noqa: ANN001
+        def search(self, vector, top_k, score_threshold=None, lang=None):  # noqa: ANN001
             self.calls += 1
             if self.calls == 1:
                 return [hit("RIGHT", 0.42), hit("also", 0.41)]
@@ -312,7 +312,7 @@ def test_retrieval_uses_rank_fusion_not_raw_score(store_and_embedder) -> None:
         def embed_query(self, text: str):  # noqa: ANN201
             return [1.0, 0.0, 0.0, 0.0]
 
-        def embed_documents(self, texts):  # noqa: ANN001, ANN201
+        def embed_queries(self, texts):  # noqa: ANN001, ANN201
             return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
 
     deps = AgentDeps(llm=None, embedder=OneVec(), store=SplitStore(), top_k=5)
@@ -335,7 +335,7 @@ def _hit(cid: str, score: float = 0.5):  # noqa: ANN202
 
 
 class _AnyStore:
-    def search(self, vector, top_k, score_threshold=None):  # noqa: ANN001, ANN201
+    def search(self, vector, top_k, score_threshold=None, lang=None):  # noqa: ANN001, ANN201
         return [_hit("A", 0.6), _hit("B", 0.5)]
 
 
@@ -348,7 +348,7 @@ class _CountingEmbedder:
         self.batch_calls = 0
         self.single_calls = 0
 
-    def embed_documents(self, texts):  # noqa: ANN001, ANN201
+    def embed_queries(self, texts):  # noqa: ANN001, ANN201
         self.batch_calls += 1
         return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
 
@@ -378,7 +378,7 @@ def test_batch_failure_falls_back_to_individual_calls() -> None:
     from app.agent.nodes import AgentDeps, retrieve
 
     class BrokenBatch(_CountingEmbedder):
-        def embed_documents(self, texts):  # noqa: ANN001, ANN201
+        def embed_queries(self, texts):  # noqa: ANN001, ANN201
             self.batch_calls += 1
             raise RuntimeError("batch endpoint unavailable")
 
@@ -400,7 +400,7 @@ def test_short_batch_response_falls_back() -> None:
     from app.agent.nodes import AgentDeps, retrieve
 
     class ShortBatch(_CountingEmbedder):
-        def embed_documents(self, texts):  # noqa: ANN001, ANN201
+        def embed_queries(self, texts):  # noqa: ANN001, ANN201
             self.batch_calls += 1
             return [[1.0, 0.0, 0.0, 0.0]]  # one vector for three sub-queries
 
@@ -420,7 +420,7 @@ def test_one_bad_sub_query_does_not_lose_the_others() -> None:
     from app.agent.nodes import AgentDeps, retrieve
 
     class Flaky(_CountingEmbedder):
-        def embed_documents(self, texts):  # noqa: ANN001, ANN201
+        def embed_queries(self, texts):  # noqa: ANN001, ANN201
             raise RuntimeError("no batch")
 
         def embed_query(self, text: str):  # noqa: ANN201
@@ -455,7 +455,7 @@ def test_no_sub_queries_embeds_nothing() -> None:
 class _NeverCalledEmbedder:
     dim = 4
 
-    def embed_documents(self, texts):  # noqa: ANN001, ANN201
+    def embed_queries(self, texts):  # noqa: ANN001, ANN201
         raise AssertionError("out-of-scope query must never be embedded")
 
     def embed_query(self, text: str):  # noqa: ANN201
@@ -463,7 +463,7 @@ class _NeverCalledEmbedder:
 
 
 class _NeverCalledStore:
-    def search(self, vector, top_k, score_threshold=None):  # noqa: ANN001, ANN201
+    def search(self, vector, top_k, score_threshold=None, lang=None):  # noqa: ANN001, ANN201
         raise AssertionError("out-of-scope query must never be searched")
 
 

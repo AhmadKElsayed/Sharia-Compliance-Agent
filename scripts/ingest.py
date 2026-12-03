@@ -5,6 +5,9 @@ Usage:
     python scripts/ingest.py                # create if absent, upsert in place
     python scripts/ingest.py --recreate     # drop and rebuild the collection
     python scripts/ingest.py --dry-run      # chunk only; no network calls
+    python scripts/ingest.py --lang all     # both editions (default: en)
+
+Both editions share one collection; each point's ``lang`` keeps them apart.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import get_settings  # noqa: E402
 from app.rag.ingest import (  # noqa: E402
     CORPUS_DIR,
+    LANGS,
     build_embedder,
     build_store,
     ingest,
@@ -41,20 +45,30 @@ def main() -> int:
     parser.add_argument(
         "--corpus", type=Path, default=CORPUS_DIR, help="corpus directory"
     )
+    parser.add_argument(
+        "--lang",
+        choices=LANGS,
+        default="en",
+        help="edition to ingest: en, ar, or all for both",
+    )
     args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # Arabic citations on a Windows console
 
     if args.dry_run:
-        chunks, source, doc_count = load_chunks(args.corpus)
+        chunks, source, doc_count = load_chunks(args.corpus, args.lang)
         words = [len(c.text.split()) for c in chunks]
         print(f"corpus     : {args.corpus}")
         print(f"source     : {source}")
         print(f"documents  : {doc_count}")
         print(f"chunks     : {len(chunks)}")
+        for lang in sorted({c.lang for c in chunks}):
+            print(f"  {lang}       : {sum(c.lang == lang for c in chunks)}")
         print(f"words/chunk: min {min(words)} median {sorted(words)[len(words)//2]} max {max(words)}")
-        print("\nfirst five citations:")
-        for chunk in chunks[:5]:
-            print(f"  {chunk.citation}")
-            print(f"      {chunk.text[:88]}...")
+        for lang in sorted({c.lang for c in chunks}):
+            print(f"\nfirst three citations ({lang}):")
+            for chunk in [c for c in chunks if c.lang == lang][:3]:
+                print(f"  {chunk.citation}")
+                print(f"      {chunk.text[:88]}...")
         return 0
 
     settings = get_settings()
@@ -69,7 +83,9 @@ def main() -> int:
         print(f"ERROR: cannot reach Qdrant at {settings.qdrant_url}", file=sys.stderr)
         return 3
 
-    report = ingest(store, build_embedder(settings), args.corpus, recreate=args.recreate)
+    report = ingest(
+        store, build_embedder(settings), args.corpus, recreate=args.recreate, lang=args.lang
+    )
     print(report.summary())
     return 0
 

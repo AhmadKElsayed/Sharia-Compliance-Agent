@@ -68,9 +68,13 @@ def build_graph(deps: AgentDeps):
     return graph.compile()
 
 
-def initial_state(query: str, trace_id: str) -> AgentState:
-    """Seed state for one assessment."""
-    return AgentState(
+def initial_state(query: str, trace_id: str, lang: str | None = None) -> AgentState:
+    """Seed state for one assessment.
+
+    ``lang`` pins the language of the search and the answer. Left out, it is
+    detected from the query when first needed.
+    """
+    state = AgentState(
         query=query,
         trace_id=trace_id,
         retrieval_round=0,
@@ -78,3 +82,6 @@ def initial_state(query: str, trace_id: str) -> AgentState:
         node_path=[],
         errors=[],
     )
+    if lang:
+        state["lang"] = lang
+    return state

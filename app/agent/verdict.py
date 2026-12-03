@@ -116,12 +116,95 @@ class VerdictDecision:
 COVERAGE_THRESHOLD = 0.35
 
 
-GREETING_REPLY = (
-    "Hello. I assess whether a proposed financial product or transaction is "
-    "Sharia-compliant, against the AAOIFI Shari'ah Standards. Describe a product "
-    "and I will review it — for example: \"Can we offer a savings account paying "
-    "a fixed 4% annual return?\""
-)
+# Fixed text the rules return, in each language the agent answers in. Keyed by
+# rule name, so the rule a reviewer sees in the trace is the same whatever the
+# language; only the sentence explaining it changes.
+RATIONALES: dict[str, dict[str, str]] = {
+    "en": {
+        "greeting": (
+            "Hello. I assess whether a proposed financial product or transaction is "
+            "Sharia-compliant, against the AAOIFI Shari'ah Standards. Describe a product "
+            "and I will review it — for example: \"Can we offer a savings account paying "
+            "a fixed 4% annual return?\""
+        ),
+        "out_of_scope": (
+            "This is not a question about a financial product or transaction, so "
+            "no compliance assessment was performed. Describe a product or "
+            "transaction and I will review it against the AAOIFI Shari'ah "
+            "Standards."
+        ),
+        "insufficient_corpus_coverage": (
+            "Best retrieval score {score:.2f} is below the {threshold} "
+            "coverage threshold, so the corpus does not adequately address this query."
+        ),
+        "no_findings": (
+            "No compliance issues were identified, but neither was any clause found "
+            "that affirmatively permits the proposal."
+        ),
+        "prohibited_findings_lost_all_citations": (
+            "{count} prohibition(s) were raised but none retained a "
+            "verifiable citation after checking them against retrieved text."
+        ),
+        "grounded_prohibition": "Prohibited under: {issues}.",
+        "unresolved_findings": "The corpus does not settle: {issues}.",
+        "conditional_findings": (
+            "Permissible only if conditions are met that the proposal does not "
+            "establish: {issues}."
+        ),
+        "permissible_but_ungrounded": (
+            "No prohibition was identified, but no verifiable citation supports "
+            "permissibility either."
+        ),
+        "all_findings_permissible": (
+            "All {count} identified issue(s) are supported by cited clauses "
+            "permitting the structure."
+        ),
+    },
+    "ar": {
+        "greeting": (
+            "مرحبا. أقيم مدى توافق المنتجات والمعاملات المالية المقترحة مع أحكام "
+            "الشريعة وفق المعايير الشرعية الصادرة عن هيئة المحاسبة والمراجعة للمؤسسات "
+            "المالية الإسلامية (أيوفي). صف منتجا وسأراجعه، مثلا: «هل يجوز أن نقدم "
+            "حساب توفير بعائد سنوي ثابت قدره ٤٪؟»"
+        ),
+        "out_of_scope": (
+            "هذه ليست مسألة تتعلق بمنتج أو معاملة مالية، لذا لم يجر أي تقييم شرعي. "
+            "صف منتجا أو معاملة وسأراجعها وفق المعايير الشرعية لأيوفي."
+        ),
+        "insufficient_corpus_coverage": (
+            "أعلى درجة استرجاع ({score:.2f}) أقل من حد التغطية ({threshold})، "
+            "فالمعايير لا تتناول هذا السؤال بما يكفي."
+        ),
+        "no_findings": (
+            "لم ترصد مخالفات شرعية، ولم يعثر كذلك على بند يجيز المقترح صراحة."
+        ),
+        "prohibited_findings_lost_all_citations": (
+            "أثيرت مخالفات ({count}) لم يبق لأي منها استشهاد يمكن التحقق منه بعد "
+            "مطابقتها بالنصوص المسترجعة."
+        ),
+        "grounded_prohibition": "محظور بموجب: {issues}.",
+        "unresolved_findings": "لا تحسم المعايير المسائل الآتية: {issues}.",
+        "conditional_findings": (
+            "جائز فقط بشروط لا يثبت المقترح تحققها: {issues}."
+        ),
+        "permissible_but_ungrounded": (
+            "لم ترصد مخالفة، لكن لا يوجد كذلك استشهاد يمكن التحقق منه يدعم الجواز."
+        ),
+        "all_findings_permissible": (
+            "جميع المسائل المحددة ({count}) تدعمها بنود مستشهد بها تجيز هذا الهيكل."
+        ),
+    },
+}
+
+ISSUE_SEPARATOR = {"en": ", ", "ar": "، "}
+
+GREETING_REPLY = RATIONALES["en"]["greeting"]
+
+
+def rationale(rule: str, lang: str = "en", **values: Any) -> str:
+    """The sentence explaining ``rule``, in ``lang`` (English if unsupported)."""
+    table = RATIONALES.get(lang, RATIONALES["en"])
+    return table[rule].format(**values)
 
 
 def decide(
@@ -131,47 +214,45 @@ def decide(
     out_of_scope: bool = False,
     greeting: bool = False,
     coverage_threshold: float = COVERAGE_THRESHOLD,
+    lang: str = "en",
 ) -> VerdictDecision:
     """Aggregate findings into a verdict.
 
     Rules are evaluated in order; the first match wins, and the rule name is
     recorded so a reviewer can see exactly why the verdict came out as it did.
+    ``lang`` changes only the wording of the rationale, never the rule.
     """
+    sep = ISSUE_SEPARATOR.get(lang, ISSUE_SEPARATOR["en"])
+
+    def issues_of(group: list[Finding]) -> str:
+        return sep.join(sorted({f.issue for f in group}))
+
     if greeting:
         return VerdictDecision(
-            Verdict.IRRELEVANT,
-            "greeting",
-            GREETING_REPLY,
-            0.0,
+            Verdict.IRRELEVANT, "greeting", rationale("greeting", lang), 0.0
         )
 
     if out_of_scope:
         return VerdictDecision(
-            Verdict.IRRELEVANT,
-            "out_of_scope",
-            "This is not a question about a financial product or transaction, so "
-            "no compliance assessment was performed. Describe a product or "
-            "transaction and I will review it against the AAOIFI Shari'ah "
-            "Standards.",
-            0.0,
+            Verdict.IRRELEVANT, "out_of_scope", rationale("out_of_scope", lang), 0.0
         )
 
     if top_score < coverage_threshold:
         return VerdictDecision(
             Verdict.NEEDS_REVIEW,
             "insufficient_corpus_coverage",
-            f"Best retrieval score {top_score:.2f} is below the {coverage_threshold} "
-            "coverage threshold, so the corpus does not adequately address this query.",
+            rationale(
+                "insufficient_corpus_coverage",
+                lang,
+                score=top_score,
+                threshold=coverage_threshold,
+            ),
             0.25,
         )
 
     if not findings:
         return VerdictDecision(
-            Verdict.NEEDS_REVIEW,
-            "no_findings",
-            "No compliance issues were identified, but neither was any clause found "
-            "that affirmatively permits the proposal.",
-            0.3,
+            Verdict.NEEDS_REVIEW, "no_findings", rationale("no_findings", lang), 0.3
         )
 
     prohibited = [f for f in findings if f.severity is Severity.PROHIBITED]
@@ -181,36 +262,33 @@ def decide(
             return VerdictDecision(
                 Verdict.NEEDS_REVIEW,
                 "prohibited_findings_lost_all_citations",
-                f"{len(prohibited)} prohibition(s) were raised but none retained a "
-                "verifiable citation after checking them against retrieved text.",
+                rationale(
+                    "prohibited_findings_lost_all_citations", lang, count=len(prohibited)
+                ),
                 0.3,
             )
-        issues = ", ".join(sorted({f.issue for f in grounded}))
         return VerdictDecision(
             Verdict.NON_COMPLIANT,
             "grounded_prohibition",
-            f"Prohibited under: {issues}.",
+            rationale("grounded_prohibition", lang, issues=issues_of(grounded)),
             _confidence(0.75, grounded, top_score),
         )
 
     unresolved = [f for f in findings if f.severity is Severity.UNRESOLVED]
     if unresolved:
-        issues = ", ".join(sorted({f.issue for f in unresolved}))
         return VerdictDecision(
             Verdict.NEEDS_REVIEW,
             "unresolved_findings",
-            f"The corpus does not settle: {issues}.",
+            rationale("unresolved_findings", lang, issues=issues_of(unresolved)),
             0.4,
         )
 
     conditional = [f for f in findings if f.severity is Severity.CONDITIONAL]
     if conditional:
-        issues = ", ".join(sorted({f.issue for f in conditional}))
         return VerdictDecision(
             Verdict.NEEDS_REVIEW,
             "conditional_findings",
-            f"Permissible only if conditions are met that the proposal does not "
-            f"establish: {issues}.",
+            rationale("conditional_findings", lang, issues=issues_of(conditional)),
             0.5,
         )
 
@@ -220,16 +298,14 @@ def decide(
         return VerdictDecision(
             Verdict.NEEDS_REVIEW,
             "permissible_but_ungrounded",
-            "No prohibition was identified, but no verifiable citation supports "
-            "permissibility either.",
+            rationale("permissible_but_ungrounded", lang),
             0.35,
         )
 
     return VerdictDecision(
         Verdict.COMPLIANT,
         "all_findings_permissible",
-        f"All {len(grounded)} identified issue(s) are supported by cited clauses "
-        "permitting the structure.",
+        rationale("all_findings_permissible", lang, count=len(grounded)),
         _confidence(0.7, grounded, top_score),
     )
 

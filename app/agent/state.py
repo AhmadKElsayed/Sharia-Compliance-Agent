@@ -18,6 +18,9 @@ class AgentState(TypedDict, total=False):
     # Input
     query: str
     trace_id: str
+    # "en" or "ar": the language of the question, of the edition searched and
+    # of the answer. Set by the caller or detected from the query.
+    lang: str
 
     # parse_query
     intent: str

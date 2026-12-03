@@ -45,6 +45,9 @@ from app.schemas import (
     to_assess_response,
 )
 
+# Editions the corpus can hold, by the lang code on each point.
+EDITIONS = {"en": "English", "ar": "Arabic"}
+
 log = logging.getLogger("sharia.api")
 
 VERSION = "0.1.0"
@@ -86,6 +89,7 @@ def build_dependencies(settings: Settings) -> AgentDeps:
         store=build_store(settings),
         top_k=settings.retrieval_top_k,
         score_threshold=settings.retrieval_score_threshold,
+        score_thresholds=settings.score_thresholds(),
         max_tokens=settings.llm_max_tokens,
     )
 
@@ -269,7 +273,7 @@ async def health() -> JSONResponse:
     },
 )
 async def assess(payload: AssessRequest) -> Any:
-    """Run the compliance graph over a plain-English query."""
+    """Run the compliance graph over a query in English or Arabic."""
     graph = _state.get("graph")
     if graph is None:
         return _error(
@@ -287,7 +291,9 @@ async def assess(payload: AssessRequest) -> Any:
     try:
         from anyio import to_thread
 
-        state = await to_thread.run_sync(graph.invoke, initial_state(query, trace_id))
+        state = await to_thread.run_sync(
+            graph.invoke, initial_state(query, trace_id, payload.lang)
+        )
     except LLMError as exc:
         log.error("assess.llm_failed", extra={"detail": str(exc)})
         return _error(
@@ -312,6 +318,7 @@ async def assess(payload: AssessRequest) -> Any:
         "request.completed",
         extra={
             "verdict": response.verdict,
+            "lang": response.lang,
             "rule": response.rule,
             "confidence": response.confidence,
             "latency_ms": latency_ms,
@@ -344,6 +351,7 @@ async def corpus() -> Any:
 
     try:
         count = deps.store.count()
+        by_lang = {lang: deps.store.count(lang=lang) for lang in EDITIONS}
     except Exception:  # noqa: BLE001
         return _error(
             "store_unavailable",
@@ -351,13 +359,17 @@ async def corpus() -> Any:
             status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    present = [name for lang, name in EDITIONS.items() if by_lang.get(lang)]
+    noun = "editions" if len(present) > 1 else "edition"
+    source = f"AAOIFI Shari'ah Standards ({' and '.join(present) or 'no'} {noun})"
     return CorpusResponse(
         collection=settings.qdrant_collection,
         chunks=count,
+        chunks_by_lang=by_lang,
         embedding_model=settings.openrouter_embedding_model,
         embedding_dim=settings.embedding_dim,
         chunking="clause-level with hierarchical contextual headers",
-        source="AAOIFI Shari'ah Standards (English edition)",
+        source=source,
         note=(
             "Clause text is licensed and is not served in bulk. Assessments "
             "return short quotes with citations."

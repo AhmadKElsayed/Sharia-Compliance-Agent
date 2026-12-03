@@ -35,8 +35,13 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "anthropic/claude-sonnet-4.5"
     openrouter_fallback_models: str = ""
-    openrouter_embedding_model: str = "openai/text-embedding-3-large"
-    embedding_dim: int = 3072
+    # Chosen on the bilingual golden sets: same English recall as
+    # text-embedding-3-large, better Arabic recall and coverage separation.
+    openrouter_embedding_model: str = "qwen/qwen3-embedding-8b"
+    embedding_dim: int = 4096
+    # Task line prefixed to queries only, for asymmetric models such as
+    # Qwen3-Embedding. Leave empty for OpenAI's models.
+    embedding_query_instruction: str = ""
     llm_timeout_seconds: float = 60.0
     llm_max_retries: int = 2
 
@@ -49,12 +54,17 @@ class Settings(BaseSettings):
     # --- Qdrant ------------------------------------------------------------
     qdrant_url: str = ""
     qdrant_api_key: str = ""
-    qdrant_collection: str = "aaoifi_ss_en"
+    qdrant_collection: str = "aaoifi_ss"  # both editions, told apart by lang
     qdrant_timeout_seconds: float = 20.0
 
     # --- Retrieval ---------------------------------------------------------
     retrieval_top_k: int = 10
-    retrieval_score_threshold: float = 0.35
+    # Coverage thresholds on the top hit's similarity, one per language. They
+    # belong to the embedding model: Qwen3 scores everything higher than
+    # text-embedding-3-large did (0.35), and English higher than Arabic. Re-measure
+    # with scripts/calibrate_coverage.py whenever the model changes.
+    retrieval_score_threshold: float = 0.56  # English
+    retrieval_score_threshold_ar: float = 0.44
 
     rerank_enabled: bool = True
     rerank_model: str = "voyageai/rerank-3-lite"
@@ -117,6 +127,10 @@ class Settings(BaseSettings):
         """Absolute path of the built UI, independent of the working directory."""
         path = Path(self.frontend_dist)
         return path if path.is_absolute() else PROJECT_ROOT / path
+
+    def score_thresholds(self) -> dict[str, float]:
+        """Coverage threshold per answer language."""
+        return {"en": self.retrieval_score_threshold, "ar": self.retrieval_score_threshold_ar}
 
     def missing_required(self) -> list[str]:
         """Names of required settings that are absent.

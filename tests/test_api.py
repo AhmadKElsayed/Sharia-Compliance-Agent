@@ -84,10 +84,11 @@ class StubStore:
     def ping(self) -> bool:
         return self._reachable
 
-    def count(self) -> int:
+    def count(self, lang: str | None = None) -> int:
         if not self._reachable:
             raise RuntimeError("unreachable")
-        return self._count
+        # An English-only index, as before the Arabic edition was added.
+        return self._count if lang in (None, "en") else 0
 
 
 class StubDeps:
@@ -333,3 +334,46 @@ def test_openapi_schema_is_served(client) -> None:
     schema = client.get("/openapi.json").json()
     assert "/assess" in schema["paths"]
     assert "/health" in schema["paths"]
+
+
+# --- language ------------------------------------------------------------
+
+
+def test_assess_passes_an_explicit_lang_to_the_graph(client) -> None:
+    graph = StubGraph(make_state(lang="ar"))
+    main._state["graph"] = graph
+    r = client.post("/assess", json={"query": "هل يجوز بيع السلعة قبل تملكها؟", "lang": "ar"})
+    assert r.status_code == 200
+    assert graph.calls[0]["lang"] == "ar"
+    assert r.json()["lang"] == "ar"
+
+
+def test_assess_leaves_lang_to_detection_when_omitted(client) -> None:
+    graph = StubGraph()
+    main._state["graph"] = graph
+    client.post("/assess", json={"query": "Must the bank own the asset first?"})
+    assert "lang" not in graph.calls[0]
+
+
+def test_assess_rejects_an_unsupported_lang(client) -> None:
+    r = client.post("/assess", json={"query": "a valid query", "lang": "fr"})
+    assert r.status_code == 422
+
+
+def test_arabic_response_carries_the_arabic_disclaimer(client) -> None:
+    main._state["graph"] = StubGraph(make_state(lang="ar"))
+    body = client.post("/assess", json={"query": "هل يجوز بيع السلعة قبل تملكها؟"}).json()
+    assert body["lang"] == "ar"
+    assert body["disclaimer"].startswith("للدعم في اتخاذ القرار فقط")
+
+
+def test_english_response_is_unchanged(client) -> None:
+    body = client.post("/assess", json={"query": "Must the bank own the asset first?"}).json()
+    assert body["lang"] == "en"
+    assert body["disclaimer"].startswith("Decision support only.")
+
+
+def test_corpus_reports_counts_per_edition(client) -> None:
+    body = client.get("/corpus").json()
+    assert body["chunks_by_lang"] == {"en": 1973, "ar": 0}
+    assert body["source"] == "AAOIFI Shari'ah Standards (English edition)"

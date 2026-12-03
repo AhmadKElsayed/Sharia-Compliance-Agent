@@ -26,7 +26,7 @@ class StubStore:
     def __init__(self, hits: list[SearchHit]) -> None:
         self._hits = hits
 
-    def search(self, vector, top_k, score_threshold=None):  # noqa: ANN001, ANN201
+    def search(self, vector, top_k, score_threshold=None, lang=None):  # noqa: ANN001, ANN201
         return self._hits[:top_k]
 
 
@@ -36,7 +36,7 @@ class OneVec:
     def embed_query(self, text: str):  # noqa: ANN201
         return [1.0, 0.0, 0.0, 0.0]
 
-    def embed_documents(self, texts):  # noqa: ANN001, ANN201
+    def embed_queries(self, texts):  # noqa: ANN001, ANN201
         return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
 
 
