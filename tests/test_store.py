@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from qdrant_client.http.exceptions import ResponseHandlingException
 
-from app.rag.chunking import chunk_documents
+from app.rag.chunking import Chunk, chunk_documents
 from app.rag.pdf_loader import load_pdf_corpus
 from app.rag.embedder import Embedder, HashingEmbedder, OpenRouterEmbedder
 from app.rag.store import (
@@ -232,3 +232,143 @@ def test_golden_queries_retrieve_the_right_document(
     assert expected_doc in {h.doc_id for h in hits}, (
         f"{query!r} retrieved {[h.citation for h in hits]}"
     )
+
+
+# --- two editions in one collection --------------------------------------
+
+
+def _clause(chunk_id: str, lang: str, text: str, standard_no: int = 8) -> Chunk:
+    return Chunk(
+        chunk_id=chunk_id,
+        doc_id=chunk_id.split("/")[0],
+        title="",
+        topic="",
+        heading="",
+        sections=[chunk_id.split("/", 1)[1]],
+        text=text,
+        lang=lang,
+        standard_no=standard_no,
+        page=12,
+    )
+
+
+BILINGUAL = [
+    _clause("SS-08/2/1/1", "en", "The institution may purchase the commodity before selling it"),
+    _clause("SS-08/2/1/1", "ar", "يجوز للمؤسسة شراء السلعة قبل بيعها مرابحة للعميل"),
+    _clause("SS-01/2/1/1", "en", "Both parties must take possession before dispersing", 1),
+    _clause("SS-01/2/1/1", "ar", "أن يتم التقابض قبل تفرق العاقدين في بيع العملات", 1),
+]
+
+
+@pytest.fixture()
+def bilingual(embedder: HashingEmbedder) -> InMemoryStore:
+    store = InMemoryStore()
+    store.ensure_collection(embedder.dim)
+    store.upsert(BILINGUAL, embedder.embed_documents([c.embedding_text() for c in BILINGUAL]))
+    return store
+
+
+def test_editions_sharing_a_clause_id_get_distinct_points(bilingual: InMemoryStore) -> None:
+    assert bilingual.count() == len(BILINGUAL), "an Arabic clause must not overwrite its English twin"
+
+
+def test_english_point_ids_are_unchanged_by_the_language_key() -> None:
+    import uuid
+
+    from app.rag.chunking import CHUNK_NAMESPACE
+
+    en, ar = BILINGUAL[0], BILINGUAL[1]
+    assert en.point_id() == str(uuid.uuid5(CHUNK_NAMESPACE, "SS-08/2/1/1"))
+    assert ar.point_id() != en.point_id()
+
+
+def test_search_can_be_restricted_to_one_language(
+    embedder: HashingEmbedder, bilingual: InMemoryStore
+) -> None:
+    query = embedder.embed_query("التقابض قبل تفرق العاقدين")
+    arabic = bilingual.search(query, top_k=10, lang="ar")
+    assert {h.lang for h in arabic} == {"ar"}
+    assert arabic[0].chunk_id == "SS-01/2/1/1"
+    assert {h.lang for h in bilingual.search(query, top_k=10, lang="en")} == {"en"}
+    assert len(bilingual.search(query, top_k=10)) == len(BILINGUAL)
+
+
+def test_hashing_embedder_tokenises_arabic(embedder: HashingEmbedder) -> None:
+    a = embedder.embed_query("بيع المرابحة للآمر بالشراء")
+    b = embedder.embed_query("المرابحة للآمر بالشراء")
+    c = embedder.embed_query("الإجارة المنتهية بالتمليك")
+    sim = lambda x, y: sum(p * q for p, q in zip(x, y, strict=True))  # noqa: E731
+    assert sim(a, b) > sim(a, c)
+
+
+class _RecordingClient:
+    """Enough of QdrantClient to watch collection setup and search."""
+
+    def __init__(self, exists: bool = False, indexed: tuple[str, ...] = ()) -> None:
+        self.exists = exists
+        self.indexed = set(indexed)
+        self.created_indexes: list[str] = []
+        self.query_filter = "unset"
+
+    def collection_exists(self, name: str) -> bool:
+        return self.exists
+
+    def create_collection(self, collection_name: str, vectors_config) -> None:  # noqa: ANN001
+        self.exists = True
+
+    def get_collection(self, name: str):  # noqa: ANN201
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            config=SimpleNamespace(params=SimpleNamespace(vectors=SimpleNamespace(size=8))),
+            payload_schema={f: object() for f in self.indexed},
+        )
+
+    def create_payload_index(self, collection_name, field_name, field_schema, wait):  # noqa: ANN001
+        self.created_indexes.append(field_name)
+        self.indexed.add(field_name)
+
+    def query_points(self, **kwargs):  # noqa: ANN003, ANN201
+        from types import SimpleNamespace
+
+        self.query_filter = kwargs.get("query_filter")
+        return SimpleNamespace(points=[])
+
+
+def test_new_collection_gets_payload_indexes() -> None:
+    client = _RecordingClient()
+    QdrantStore(url="", api_key="", collection="c", client=client).ensure_collection(8)
+    assert sorted(client.created_indexes) == ["lang", "standard_no"]
+
+
+def test_existing_collection_gains_only_missing_indexes() -> None:
+    client = _RecordingClient(exists=True, indexed=("lang",))
+    QdrantStore(url="", api_key="", collection="c", client=client).ensure_collection(8)
+    assert client.created_indexes == ["standard_no"]
+
+
+def test_qdrant_search_filters_on_lang_only_when_asked() -> None:
+    client = _RecordingClient(exists=True)
+    store = QdrantStore(url="", api_key="", collection="c", client=client)
+
+    store.search([0.0] * 8, top_k=3)
+    assert client.query_filter is None
+
+    store.search([0.0] * 8, top_k=3, lang="ar")
+    condition = client.query_filter.must[0]
+    assert condition.key == "lang" and condition.match.value == "ar"
+
+
+def test_payload_carries_standard_and_page() -> None:
+    from app.rag.store import _payload
+
+    payload = _payload(BILINGUAL[1])
+    assert payload["lang"] == "ar"
+    assert payload["standard_no"] == 8
+    assert payload["page"] == 12
+
+
+def test_hits_from_pre_arabic_points_default_to_english() -> None:
+    from app.rag.store import _hit
+
+    assert _hit({"chunk_id": "SS-08/2/1/1"}, 0.5).lang == "en"

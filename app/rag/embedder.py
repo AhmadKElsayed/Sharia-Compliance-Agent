@@ -20,7 +20,10 @@ from openai import OpenAI
 
 BATCH_SIZE = 64
 
-_TOKEN_RE = re.compile(r"[a-z0-9']+")
+# Latin as before, plus Arabic letters (hamza through yeh) and Arabic-Indic
+# digits, so offline tests can retrieve Arabic clauses too. English tokenises
+# exactly as it always has.
+_TOKEN_RE = re.compile(r"[a-z0-9'\u0621-\u064a\u0660-\u0669]+")
 
 
 @runtime_checkable

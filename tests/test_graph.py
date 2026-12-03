@@ -300,7 +300,7 @@ def test_retrieval_uses_rank_fusion_not_raw_score(store_and_embedder) -> None:
         def __init__(self) -> None:
             self.calls = 0
 
-        def search(self, vector, top_k, score_threshold=None):  # noqa: ANN001
+        def search(self, vector, top_k, score_threshold=None, lang=None):  # noqa: ANN001
             self.calls += 1
             if self.calls == 1:
                 return [hit("RIGHT", 0.42), hit("also", 0.41)]
@@ -335,7 +335,7 @@ def _hit(cid: str, score: float = 0.5):  # noqa: ANN202
 
 
 class _AnyStore:
-    def search(self, vector, top_k, score_threshold=None):  # noqa: ANN001, ANN201
+    def search(self, vector, top_k, score_threshold=None, lang=None):  # noqa: ANN001, ANN201
         return [_hit("A", 0.6), _hit("B", 0.5)]
 
 
@@ -463,7 +463,7 @@ class _NeverCalledEmbedder:
 
 
 class _NeverCalledStore:
-    def search(self, vector, top_k, score_threshold=None):  # noqa: ANN001, ANN201
+    def search(self, vector, top_k, score_threshold=None, lang=None):  # noqa: ANN001, ANN201
         raise AssertionError("out-of-scope query must never be searched")
 
 

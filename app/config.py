@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     # --- Qdrant ------------------------------------------------------------
     qdrant_url: str = ""
     qdrant_api_key: str = ""
-    qdrant_collection: str = "aaoifi_ss_en"
+    qdrant_collection: str = "aaoifi_ss"  # both editions, told apart by lang
     qdrant_timeout_seconds: float = 20.0
 
     # --- Retrieval ---------------------------------------------------------
