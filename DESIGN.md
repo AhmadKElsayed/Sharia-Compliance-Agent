@@ -2,11 +2,13 @@
 
 Technical design, production evolution, and what was left undone.
 
-**Status.** Running against the real AAOIFI *Shari'ah Standards* — 1,264 pages, 54
-standards, 1,973 normative clauses. LangGraph agent, deterministic verdict layer,
-REST API, trace observability, public deployment. 185 offline tests; a 66-case
-retrieval eval and a 45-case verdict eval, both measured. Anything unbuilt is
-marked *(not built)*.
+**Status.** Running against the real AAOIFI *Shari'ah Standards* in both editions —
+English (1,264 pages, 54 standards, 1,978 normative clauses) and the authoritative
+Arabic (1,388 pages, 58 standards, 2,186 clauses), one collection filtered by
+language. LangGraph agent, deterministic verdict layer, REST API, trace
+observability, public deployment. 244 offline tests; a 66-case retrieval eval and
+a 45-case verdict eval, both measured, each with an Arabic counterpart. Anything
+unbuilt is marked *(not built)*.
 
 ```diagram
 agent-graph
@@ -39,8 +41,8 @@ traceable to an authority* — unfalsifiable.
 
 | Component | Chosen | Why | Ruled out |
 |---|---|---|---|
-| Vector store | Qdrant Cloud | Index survives outside the container, so the corpus is re-ingested without a redeploy. 1,973 × 3072 × 4B ≈ 24 MB. | **Chroma** — index ships in the image, so a corpus update means a redeploy. **pgvector** — right answer inside an existing Postgres estate; rejected as an extra database to operate. **Pinecone** — proprietary, no standard export. **numpy flat index** — adequate today; rejected because the corpus grows and the index must outlive the container. |
-| Embeddings | `text-embedding-3-large`, 3072-d | One key, one bill, one SDK shared with chat. Whole corpus ≈ $0.02. | **Local ONNX MiniLM** — the original choice; once embeddings became an API call it was ~110 MB resident for worse retrieval. **sentence-transformers** — ~2 GB. **`3-small`** — retrieval quality bounds verdict quality and the delta costs two cents. |
+| Vector store | Qdrant Cloud | Index survives outside the container, so the corpus is re-ingested without a redeploy. 4,164 × 3072 × 4B ≈ 51 MB for both editions. One collection with an indexed `lang` field rather than one per edition: a filter costs nothing and the free tier keeps room. | **Chroma** — index ships in the image, so a corpus update means a redeploy. **pgvector** — right answer inside an existing Postgres estate; rejected as an extra database to operate. **Pinecone** — proprietary, no standard export. **numpy flat index** — adequate today; rejected because the corpus grows and the index must outlive the container. |
+| Embeddings | `text-embedding-3-large`, 3072-d | One key, one bill, one SDK shared with chat. Whole corpus ≈ $0.02. | **Local ONNX MiniLM** — the original choice; once embeddings became an API call it was ~110 MB resident for worse retrieval. **sentence-transformers** — ~2 GB. **`3-small`** — retrieval quality bounds verdict quality and the delta costs two cents. **`qwen3-embedding-8b`** — measured on both editions: better Arabic recall at any rank (0.970 vs 0.924), but under the pre-set bar on recall@3 (+4.5) and MRR (+0.1), and its higher similarity scores push out-of-scope queries over the 0.35 coverage threshold. |
 | Framework | LangGraph | Typed state, two conditional edges, node logic that stays ordinary readable Python. | **LangChain agent executors** — opaque control flow. **Hand-rolled state machine** — LangGraph is that abstraction, already tested. |
 | Chunking | One AAOIFI clause, prefixed with its full heading lineage | The drafters numbered every rule; those boundaries are the citation unit. | **512-token windows** — cut rules in half. **Section-level** — too coarse to cite. **Clause without prefix** — near-identical embeddings. **LLM-generated blurbs** — ~2,000 ingest calls and a non-reproducible index, to synthesise context the document already states. |
 
@@ -143,6 +145,13 @@ contract"* retrieves SS-10, the same transaction in business language retrieves
 none, and production survives only because `parse_query` labels it "salam sale". So
 **retrieval is carried by the LLM's contract-type labelling, not the description**,
 making a parse error a *silent* retrieval failure. Kept failing as the witness.
+
+**Arabic — the same 66 cases and 18 verdict cases, asked in Arabic** against the
+Arabic edition only. Retrieval recall 0.924, recall@3 0.879, MRR 0.797,
+out-of-scope top 0.293; the gap to English sits in `near_miss` (0.625). Verdicts:
+false `COMPLIANT` 0/9, 16/18 accepted. The embedding model was chosen by this
+set, not by reputation: `qwen3-embedding-8b` was ingested alongside and lost on a
+rule fixed before the run (see the Embeddings row above).
 
 **Verdict — 45 cases, five strata, whole graph.** Each in-scope case names a
 governing clause verified against the published edition; two references were wrong
@@ -298,19 +307,20 @@ fixes.
   evidences consistency with my reading of the standards rather than Sharia
   correctness — and the ten borderline cases are where a scholar would disagree.
   **Still what I would do next.**
-- **Extraction assertions and `tests/test_aaoifi.py`.** The most intricate module —
-  the one that produced a silent citation-corruption bug — is exercised only
-  indirectly, so the next regression is found the way the last one was: a human
-  noticing an implausible number.
+- **Extraction assertions.** The extractor now has snapshot tests on the real
+  PDFs (clause and standard counts per edition, and the cross-edition alignment
+  floor), but they skip when the licensed PDFs are absent, so CI never runs them.
 - **`parse_query` accuracy unmeasured**, so a parse error is a silent retrieval
   failure invisible to both evals.
 - **No caching, async or auth:** cannot survive production load, cannot be pointed
   at real client data.
 - **Durable traces and replay harness** — the procedure above works for a live
   incident, not a historical one.
-- **Arabic edition not ingested.** Arabic is the authoritative AAOIFI text, so the
-  system reasons from a translation. Mitigated architecturally: `lang` is a payload
-  field and numbering is identical across editions, making it a filter and a
-  re-ingest rather than a redesign.
+- **Arabic near-miss retrieval.** The Arabic edition is ingested and served, but
+  Arabic questions that describe a transaction without naming its contract are
+  recalled at 0.625 against English's 0.875. Clause numbers also differ between
+  editions for about 6% of clauses, so a citation is valid only in its own edition.
+  The Arabic eval sets are translations of the English ones and have not been
+  reviewed by a native-speaking scholar.
 - **Free-tier hosting** — ~50s cold start and failure under real concurrency.
   Deliberate: the brief asked for a public URL, not a production deployment.

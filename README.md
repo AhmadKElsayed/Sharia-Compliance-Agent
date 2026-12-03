@@ -13,10 +13,12 @@ it, plus everything the agent could not determine.
 required
 
 > **The knowledge base is the real thing.** Not a synthesised or summarised
-> corpus — this indexes the actual published AAOIFI *Shari'ah Standards*
-> (English edition): **1,264 pages, 54 standards, 1,973 normative clauses**,
-> parsed clause by clause from the source PDF. Every citation resolves to a real
-> AAOIFI rule number a reviewer can look up in the book.
+> corpus — this indexes the actual published AAOIFI *Shari'ah Standards*, both
+> editions, parsed clause by clause from the source PDFs: the **English** edition
+> (1,264 pages, 54 standards, 1,978 normative clauses) and the authoritative
+> **Arabic** edition (1,388 pages, 58 standards, 2,186 clauses). Ask in Arabic and
+> the answer is in Arabic, cited from the Arabic text. Every citation resolves to a
+> real AAOIFI rule number a reviewer can look up in the book.
 
 > **Decision support, not a ruling.** Every response carries a disclaimer and
 > requires review by a qualified Sharia reviewer. It does not substitute for
@@ -120,7 +122,7 @@ flowchart TB
     R <-->|"vector search"| QD
 
     OR[("OpenRouter<br/>chat + embeddings + rerank")]
-    QD[("Qdrant Cloud<br/>1,973 AAOIFI clause vectors")]
+    QD[("Qdrant Cloud<br/>4,164 AAOIFI clause vectors<br/>English + Arabic")]
 
     G -.->|"structured events"| LOG["JSON logs + trace store<br/>replayable per trace ID"]
 
@@ -212,14 +214,16 @@ cp .env.example .env                     # then fill in your keys
 
 Download the licensed corpus from
 <https://aaoifi.com/shariah-standards-3/?lang=en> and save the English edition as
-`corpus/pdf/Shariaa-Standards-ENG.pdf`. Skip this to run against the bundled demo
-corpus instead.
+`corpus/pdf/Shariaa-Standards-ENG.pdf` and the Arabic edition as
+`corpus/pdf/Shariaah-Standards-ARB.pdf`. Skip this to run against the bundled demo
+corpus instead (English only).
 
-Build the vector index (once, ~30 seconds, about $0.02 in embeddings):
+Build the vector index (once, a minute or two, a few cents in embeddings):
 
 ```bash
-python scripts/ingest.py --dry-run   # parse and report, no network
-python scripts/ingest.py             # embed and upsert into Qdrant
+python scripts/ingest.py --lang all --dry-run   # parse and report, no network
+python scripts/ingest.py --lang all             # embed and upsert both editions
+python scripts/ingest.py --lang ar              # or one edition at a time
 ```
 
 Uploads go in batches of 32, and a batch that hits a network failure is retried,
@@ -284,12 +288,12 @@ than no check at all.
 {
   "status": "ok",
   "version": "0.1.0",
-  "corpus_chunks": 1973,
-  "collection": "aaoifi_ss_en",
+  "corpus_chunks": 4164,
+  "collection": "aaoifi_ss",
   "chat_model": "deepseek/deepseek-v4-flash-0731",
   "embedding_model": "openai/text-embedding-3-large",
   "dependencies": [
-    { "name": "qdrant", "ok": true, "detail": "1973 vectors" },
+    { "name": "qdrant", "ok": true, "detail": "4164 vectors" },
     { "name": "openrouter", "ok": true, "detail": "key configured" }
   ],
   "missing_config": []
@@ -302,12 +306,13 @@ Takes no parameters — it summarises the whole index:
 
 ```json
 {
-  "collection": "aaoifi_ss_en",
-  "chunks": 1973,
+  "collection": "aaoifi_ss",
+  "chunks": 4164,
+  "chunks_by_lang": { "en": 1978, "ar": 2186 },
   "embedding_model": "openai/text-embedding-3-large",
   "embedding_dim": 3072,
   "chunking": "clause-level with hierarchical contextual headers",
-  "source": "AAOIFI Shari'ah Standards (English edition)",
+  "source": "AAOIFI Shari'ah Standards (English and Arabic editions)",
   "note": "Clause text is licensed and is not served in bulk. Assessments return short quotes with citations."
 }
 ```
@@ -389,10 +394,20 @@ Errors use the same envelope shape as success, never a bare string:
 
 ### Corpus — the real AAOIFI standards
 
-The knowledge base is the **actual AAOIFI *Shari'ah Standards*, English
-edition** — the published reference that Islamic financial institutions are
-audited against — parsed directly from the source PDF: **1,264 pages, 54
-standards, 1,973 normative clauses**, ~103,500 words.
+The knowledge base is the **actual AAOIFI *Shari'ah Standards*** — the published
+reference that Islamic financial institutions are audited against — parsed
+directly from the source PDFs, in both editions:
+
+| Edition | Pages | Standards | Normative clauses |
+|---|---|---|---|
+| English | 1,264 | 54 | 1,978 |
+| Arabic (authoritative) | 1,388 | 58 | 2,186 |
+
+Standards 55–58 exist only in Arabic. Both editions live in **one Qdrant
+collection**, separated by an indexed `lang` payload field: an Arabic question
+searches only Arabic clauses and is answered in Arabic, an English question only
+English ones. Same agent, same verdict rules, same citation checks; only the
+filter, the query templates and the response language change.
 
 This was a deliberate choice over a synthesised corpus. A demo built on
 paraphrased rules can produce fluent output that no reviewer can verify; here,
@@ -403,12 +418,12 @@ formats, and 336 numbered lines that are section headings rather than rules (see
 [Extraction](#extraction)).
 
 **Getting the corpus.** The standards are commercially licensed, so the PDFs are
-not redistributed here. Download the English (and optionally Arabic) edition from
-the publisher — <https://aaoifi.com/shariah-standards-3/?lang=en> — and place it
-at:
+not redistributed here. Download both editions from the publisher —
+<https://aaoifi.com/shariah-standards-3/?lang=en> — and place them at:
 
 ```
 corpus/pdf/Shariaa-Standards-ENG.pdf
+corpus/pdf/Shariaah-Standards-ARB.pdf
 ```
 
 `scripts/ingest.py` picks it up automatically. Without it, ingest falls back to
@@ -463,6 +478,20 @@ compliance tool this is the worst class of defect: confident and wrong.
 **Headings that look like rules.** A two-level number such as `2/1` is a heading
 where clauses nest beneath it and a rule where they do not, so it is resolved per
 standard rather than by depth — 336 headings excluded from the index.
+
+**The Arabic edition is drawn in visual order.** Its text layer stores glyphs as
+they appear on the page, right to left, so a left-to-right run comes out
+backwards: standard 10 reads `٠١`, clause `2/10` reads `01/2`, and brackets are
+mirrored. Span-level extraction cannot recover this, so `aaoifi_ar.py` works one
+glyph at a time — de-duplicating the doubled fake-bold layer by position, ordering
+each line by glyph centre, re-reversing digit runs, and normalising Arabic
+presentation forms — and then feeds the result to the same clause state machine
+the English edition uses. The gate before any ingest was an alignment report
+against the English edition (`scripts/align_editions.py`): 93.9% of clause
+numbers match, and every mismatch was traced to a genuine difference between the
+two books. Building it found two parser bugs on the Arabic side and, as a
+by-product, two on the English side (five clauses that had been silently merged
+into their predecessors).
 
 ### Retrieval
 
@@ -579,6 +608,38 @@ rank 2, so this is not broken in production. But retrieval is being carried by
 the LLM's contract-type labelling rather than by the description, which turns a
 parse error into a silent retrieval failure. The case is kept failing on purpose.
 
+**Arabic.** `evals/golden_set_ar.py` asks the same 66 questions in Arabic, with
+the same expected standards, against the Arabic edition only
+(`python scripts/eval_retrieval.py --lang ar`). With the reranker: **recall
+0.924, recall@3 0.879, MRR 0.797**, out-of-scope top score 0.293. The gap to
+English is concentrated in `near_miss` (0.625 against 0.875): Arabic questions
+that describe a transaction without naming its contract. The reranker matters
+more in Arabic than in English: without it, recall@3 falls to 0.818 and the
+out-of-scope top score climbs to 0.349, right at the coverage threshold.
+
+**Embedding model, measured rather than assumed.** `qwen/qwen3-embedding-8b`
+(4096-d, multilingual, instruction-tuned) was ingested into a second collection
+and run through both sets, with and without its query instruction. The rule
+set in advance: switch if Arabic recall@3 or MRR improves by 5 points or more,
+while English recall drops by no more than 1 point.
+
+| Model, reranker on | EN recall | EN MRR | AR recall | AR recall@3 | AR MRR | AR out-of-scope max |
+|---|---|---|---|---|---|---|
+| **`text-embedding-3-large`** *(current)* | **0.985** | 0.876 | 0.924 | 0.879 | 0.797 | **0.293** |
+| `qwen3-embedding-8b` | 0.985 | 0.845 | 0.970 | 0.924 | 0.798 | 0.352 |
+| `qwen3-embedding-8b` + instruction | 0.970 | 0.866 | 0.970 | 0.924 | 0.819 | 0.583 |
+
+Qwen finds more of the Arabic governing standards somewhere in the results
+(0.970 against 0.924), but neither variant clears the bar where it counts:
+recall@3 improves by 4.5 points and MRR by at most 2.2, and the instruction costs
+English a point and a half. Each case is 1.5 points, so these are differences of
+two or three questions. The deciding cost is calibration. Qwen's similarity
+scores run higher, so out-of-scope questions score at or above the 0.35 coverage
+threshold. Switching would mean re-tuning the threshold that keeps `COMPLIANT`
+away from questions the corpus does not cover. Without the reranker Qwen does
+win (Arabic MRR 0.843 against 0.740), so if reranking is ever dropped, this
+comparison should be rerun.
+
 > These pairs were written by an engineer reading the corpus, not by a Sharia
 > scholar. They detect retrieval regressions and compare retrieval strategies.
 > They do **not** certify verdict correctness — that is what the verdict set
@@ -595,6 +656,7 @@ costs real LLM calls:
 python scripts/eval_verdict.py                     # ~4 min at 6 workers
 python scripts/eval_verdict.py --stratum adversarial
 python scripts/eval_verdict.py --repeat 3          # also measure stability
+python scripts/eval_verdict.py --lang ar           # 18 cases asked in Arabic
 ```
 
 | Stratum | Cases | What a failure means |
@@ -652,6 +714,13 @@ warns about: an agent that refers everything informs nobody. It is the cost of
 the deliberate bias toward `NEEDS_REVIEW`, and it is now measured rather than
 suspected.
 
+**Arabic.** `evals/verdict_set_ar.py` asks 18 of the cases in Arabic, spread
+across every stratum and inheriting the English expectations
+(`--lang ar`): **false `COMPLIANT` 0 / 9**, prohibition named in 8 of 9, 16 of 18
+verdicts accepted, citation grounding 0.938, both out-of-scope messages answered
+without retrieval. The two misses are clear permissions sent to review, the same
+over-flagging seen in English.
+
 **Instability is visible across runs.** Two consecutive full runs disagreed on
 one case (Takaful cover on Sukuk assets: `NEEDS_REVIEW`, then `COMPLIANT`), and
 the *rule* that fired changed on two others between `unresolved_findings` and
@@ -701,11 +770,12 @@ All settings live in `app/config.py` and load from `.env`. See `.env.example`.
 | `OPENROUTER_FALLBACK_MODELS` | — | Comma-separated, tried in order on failure. |
 | `OPENROUTER_EMBEDDING_MODEL` | `openai/text-embedding-3-large` | Changing this changes `EMBEDDING_DIM`. |
 | `EMBEDDING_DIM` | `3072` | Must match the model, or ingest fails loudly. |
+| `EMBEDDING_QUERY_INSTRUCTION` | — | Prefix for queries only, for instruction-tuned embedders such as Qwen3. |
 | `OPENROUTER_PROVIDER_SORT` | `throughput` | See note below. |
 | `LLM_REASONING_EFFORT` | `low` | `low`, `medium`, `high`, or empty to disable. |
 | `LLM_MAX_TOKENS` | `12000` | Must cover the reasoning pass *and* the answer. |
 | `QDRANT_URL` / `QDRANT_API_KEY` | — | Required. |
-| `QDRANT_COLLECTION` | `aaoifi_ss_en` | |
+| `QDRANT_COLLECTION` | `aaoifi_ss` | One collection, both editions, filtered by `lang`. |
 | `RETRIEVAL_TOP_K` | `10` | Per sub-query. See note below. |
 | `RETRIEVAL_SCORE_THRESHOLD` | `0.35` | Below this, coverage is judged insufficient. |
 | `RERANK_ENABLED` | `true` | Cross-encoder reranking over the fused candidates. |
@@ -734,7 +804,7 @@ above; the pair takes recall from 0.955 to 1.000, and neither half helps alone.
 ## Testing
 
 ```bash
-pytest -q            # 187 tests, ~10s, no network, no credentials
+pytest -q            # 244 tests, ~20s, no network, no credentials
 ```
 
 The suite runs entirely offline: an in-memory vector store implements the same
@@ -777,10 +847,12 @@ app/
     state.py           AgentState TypedDict threaded through the nodes
     nodes.py           The six node functions + the two routing functions
     verdict.py         Deterministic verdict rules
+    language.py        Question language detection, Arabic query templates
     prompts.py         Versioned prompt templates
     llm.py             OpenRouter client, fallback chain, JSON repair
   rag/
     aaoifi.py          AAOIFI PDF extractor (span dedup, clause hierarchy)
+    aaoifi_ar.py       Arabic edition: glyph-level, visual-order repair
     pdf_loader.py      Generic PDF text extraction (demo corpus)
     chunking.py        Chunk model, contextual headers
     embedder.py        Embedder protocol; OpenRouter + offline hashing
@@ -798,13 +870,16 @@ corpus/
   source/              Markdown sources for the demo corpus
 evals/
   golden_set.py        66 retrieval cases: coverage, near-miss, adversarial
+  golden_set_ar.py     the same 66, asked in Arabic
   verdict_set.py       45 verdict cases in five strata, clause-anchored
+  verdict_set_ar.py    18 of them, asked in Arabic
 scripts/               ingest.py, eval_retrieval.py, eval_verdict.py,
-                       build_corpus_pdfs.py, build_documentation_pdf.py
+                       align_editions.py, build_corpus_pdfs.py,
+                       build_documentation_pdf.py
 DESIGN.md / .pdf       The design document and its rendered form
 tests/
   conftest.py          Redirects test logging away from logs/app.jsonl
-  test_*.py            187 tests
+  test_*.py            244 tests
 ```
 
 ---
@@ -823,11 +898,17 @@ tests/
   of ~300 cases is still the most valuable next investment.
 - **Verdicts are not fully deterministic.** On one borderline query, five
   identical runs produced two `COMPLIANT` and three `NEEDS_REVIEW`.
-- **English only.** Arabic is the authoritative AAOIFI text, so the system
-  currently reasons from a translation. Clause numbering is identical across
-  editions and `lang` is already a payload field, so adding Arabic is a filter
-  and a re-ingest rather than a redesign — the Arabic PDF is already in the
-  repository.
+- **Clause numbers differ slightly between editions.** About 94% of clause
+  numbers match across the two editions (`scripts/align_editions.py`). The rest
+  are real differences between the books, not parsing errors: Arabic numbers
+  sub-items that English letters, some clauses are merged in one edition and
+  split in the other, and English SS-47 numbers its sections one higher. A
+  citation is correct for the edition it came from; the same number in the other
+  edition may be a neighbouring rule.
+- **The Arabic eval sets are machine-drafted translations** of the English ones
+  and have not been reviewed by a native-speaking scholar.
+- **No cross-language retrieval.** An Arabic question never sees English clauses
+  and vice versa, by design: a citation must quote the text the reviewer reads.
 - **Appendices excluded.** The juristic reasoning behind each ruling is not
   indexed, so the agent can state a rule but not the reasoning behind it.
 - **Retrieval depends on the parse step naming the contract.** Describe a Salam
@@ -835,10 +916,6 @@ tests/
   pipeline recovers only because `parse_query` labels it. A parse error is
   therefore a silent retrieval failure, and nothing currently measures parse
   accuracy.
-- **The AAOIFI extractor has no dedicated tests.** The most intricate module —
-  the one that produced a silent citation-corruption bug — is exercised only
-  indirectly. The next extraction regression would be found the way the last one
-  was: by a human noticing an implausible number.
 - **Synchronous.** Each request holds a worker for 9–25 seconds.
 - **Unauthenticated**, with per-process rate limiting only.
 - **Traces are in-process** and lost on restart.
